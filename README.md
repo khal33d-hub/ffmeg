@@ -12,6 +12,12 @@ Convert, compress, trim and transform video, audio and images — or save videos
   <img alt="License" src="https://img.shields.io/badge/license-MIT-ff6a9a" />
 </p>
 
+<h3 align="center">
+  <a href="https://github.com/khal33d-hub/ffmeg/releases/latest">⬇️ Download Morph (free)</a>
+  &nbsp;·&nbsp;
+  <a href="#download--install-for-everyone">How to install</a>
+</h3>
+
 <p align="center">
   <img src="docs/home.png" alt="Morph home screen" width="820" />
 </p>
@@ -76,9 +82,11 @@ You don't need to know anything about code to use Morph.
 | **Mac with an Apple chip** (M1, M2, M3, M4) | `Morph-1.0.0-arm64.dmg` |
 | **Mac with an Intel chip** | `Morph-1.0.0-x64.dmg` |
 
-The numbers (`1.0.0`) are the version and change with each release. Not sure which Mac you have? Click the Apple menu → **About This Mac**: it says *Chip: Apple M…* or *Processor: Intel…*.
+The numbers (`1.0.0`) are the version and change with each release. Not sure which Mac you have? Click the Apple menu → **About This Mac**: it says *Chip: Apple M…* or *Processor: Intel…*. Morph needs **macOS 12 (Monterey) or newer**.
 
 Ignore the "Source code" links: those are for developers.
+
+**Windows:** your browser may say the file *"isn't commonly downloaded"*. This is normal for new free apps. In **Edge**, click **⋯** next to the download → **Keep** → **Show more** → **Keep anyway**. In **Chrome**, click **Keep** (or **Download anyway**).
 
 > **Mac users:** the Mac versions are built automatically on GitHub's Macs but haven't been tested on a real Mac yet. If something doesn't work, please [open an issue](https://github.com/khal33d-hub/ffmeg/issues).
 
@@ -98,22 +106,43 @@ Both are the same app. The difference is only how it lives on your computer:
 
 ### 2. Install it
 
-**Windows (Setup):** double-click `Morph-Setup-….exe`, choose where to install (the default is fine) and click **Install**. Morph then appears in your Start menu and on your desktop.
+Morph is free and isn't signed with a paid certificate, so Windows and macOS show a warning the **first time** you open it. The steps below include what to click. You only need to do this once.
 
-**Windows (Portable):** move `Morph-Portable-….exe` wherever you like (e.g. your Desktop) and double-click it. That's it.
+#### Windows (Setup)
 
-**Mac:** open the `.dmg` file and drag **Morph** into the **Applications** folder. Then open it from Applications.
+1. Open your **Downloads** folder and double-click `Morph-Setup-….exe`.
+2. If a blue box says **"Windows protected your PC"**, click **More info**, then **Run anyway**.
+3. If it asks who to install Morph for, choose **Only for me** (you then don't need an admin password).
+4. Keep the suggested folder and click **Install**, then **Finish**.
+5. Open Morph from the **Start** menu or the shortcut on your desktop.
+
+#### Windows (Portable)
+
+1. Move `Morph-Portable-….exe` wherever you like (for example, your Desktop).
+2. Double-click it. If you see **"Windows protected your PC"**, click **More info**, then **Run anyway**.
+
+#### Mac
+
+1. Open your **Downloads** folder and double-click the `.dmg` file.
+2. In the window that opens, drag **Morph** onto the **Applications** folder.
+3. Open **Applications** and double-click **Morph**. Your Mac says it can't check the app. Click **Done** (or **Cancel**).
+4. Open the Apple menu → **System Settings** → **Privacy & Security**. Scroll down to **Security**. Next to *"Morph was blocked…"*, click **Open Anyway**, type your Mac password, then click **Open Anyway** again.
+   (On macOS 14 or older you can instead right-click Morph in Applications → **Open** → **Open**.)
+
+**If your Mac says "Morph is damaged and can't be opened":** the file isn't damaged. macOS says this about some free apps that aren't signed by Apple. Click **Cancel** (not *Move to Bin*), then:
+
+1. Open **Terminal** (Applications → Utilities → Terminal).
+2. Copy this line, paste it into Terminal and press **Return**:
+
+   ```
+   xattr -cr /Applications/Morph.app
+   ```
+
+3. Open Morph from Applications again.
+
+#### Nothing else to install
 
 FFmpeg is **included**, so there's nothing else to install. If you already have FFmpeg, Morph uses yours automatically (you can change this in Settings). The first time you use **Download from Link**, Morph offers to fetch one small free helper (yt-dlp) for you with one click.
-
-### “Windows protected your PC” / “Apple cannot check it for malicious software”
-
-Morph is free and isn't signed with a paid certificate, so your computer will warn you the first time:
-
-- **Windows:** click **More info → Run anyway**.
-- **macOS:** open the app from Finder with **right-click → Open → Open**. (Or go to *System Settings → Privacy & Security* and click **Open Anyway**.)
-
-You only need to do this once.
 
 ### Uninstall
 
@@ -129,7 +158,7 @@ Your settings and any helpers Morph downloaded are kept in `%APPDATA%\Morph` (Wi
 
 The **Download from Link** tool uses [yt-dlp](https://github.com/yt-dlp/yt-dlp), a free open-source helper that understands TikTok, X, Instagram, Facebook, Reddit, Vimeo, YouTube and [1,000+ other sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). FFmpeg then joins the picture and sound into one file.
 
-- Paste one or many links (or press <kbd>Ctrl</kbd>+<kbd>V</kbd> anywhere in Morph, or drag a link in from your browser). Morph shows each video's title, thumbnail and length before you download.
+- Paste one or many links (or press <kbd>Ctrl</kbd>+<kbd>V</kbd>, or <kbd>⌘</kbd>+<kbd>V</kbd> on a Mac, anywhere in Morph, or drag a link in from your browser). Morph shows each video's title, thumbnail and length before you download.
 - Files go to your **Downloads** folder (change it in Settings). Video is saved as H.264/AAC MP4 so it plays on any phone or computer.
 - Private, age-restricted or login-only posts can't be downloaded. Some sites may block certain networks or regions; YouTube sometimes needs extra steps that yt-dlp documents.
 - **Only download things you have the right to.** Respect the site's terms and the creator's copyright.
@@ -151,7 +180,7 @@ Release builds of Morph already include FFmpeg, so most people will only ever be
 
 ## Run from source (for developers)
 
-You need [Node.js](https://nodejs.org) 18 or newer.
+You need [Node.js](https://nodejs.org) 22.12 or newer (Electron 45 requires it).
 
 ```bash
 git clone https://github.com/khal33d-hub/ffmeg.git
@@ -199,7 +228,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-GitHub's own computers run the tests, then build Windows, Mac (Apple chip) and Mac (Intel) at the same time, and finally put all the files on **one draft release** (about 10–15 minutes; watch it under the repository's **Actions** tab). Nothing is public until you open the draft on the Releases page, write a few lines under *What's new* and click **Publish release**. If any build fails, no release is made: the red ✗ in **Actions** shows why.
+GitHub's own computers run the tests, then build Windows, Mac (Apple chip) and Mac (Intel) at the same time, and finally put all the files on **one draft release** (about 15–20 minutes, sometimes longer if GitHub's Macs are busy; watch it under the repository's **Actions** tab). Nothing is public until you open the draft on the Releases page, write a few lines under *What's new* and click **Publish release**. If any build fails, no release is made: the red ✗ in **Actions** shows why.
 
 **By hand (Windows only).** Run `npm run dist:win`, then on GitHub go to **Releases → Draft a new release**, create a tag such as `v1.0.0`, drag `Morph-Setup-1.0.0.exe` and `Morph-Portable-1.0.0.exe` from `dist/` into the box, and click **Publish release**.
 
