@@ -24,6 +24,7 @@ const DEFAULTS = {
   openWhenDone: false,
   concurrency: 1,
   ytdlpChecked: 0, // last time we looked for a newer yt-dlp
+  returning: false, // has finished a job before: the home screen gets a smaller greeting
 };
 let settings = { ...DEFAULTS };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');

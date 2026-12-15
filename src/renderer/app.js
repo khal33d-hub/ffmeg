@@ -99,7 +99,7 @@
     $('#brand-logo').innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">${window.ICONS.logo}</svg>`;
     setIcon($('.activity-ico'), 'activity');
     setIcon($('#settings-btn'), 'sliders');
-    setIcon($('#back-btn'), 'back');
+    setIcon($('#back-btn .back-ico'), 'back');
     setIcon($('#close-activity'), 'x');
     setIcon($('#cmd-copy'), 'copy');
     setIcon($('.search-ico'), 'search');
@@ -220,6 +220,9 @@
       return q.split(/\s+/).every((w) => hay.includes(w));
     });
     const grid = $('#tool-grid');
+    // Category captions only help while searching (otherwise the chips above say it).
+    grid.classList.toggle('searching', !!q);
+    $('#view-home').classList.toggle('compact', !!state.settings.returning);
     if (!list.length) {
       grid.replaceChildren(h('div', { class: 'empty' }, h('b', {}, 'No tool matches that'), 'Try a simpler word like “video”, “audio” or “smaller”. Or use ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); openTool('custom'); } }, 'Custom Command'), '.'));
       return;
@@ -468,13 +471,16 @@
     const added = urls.map((url) => ({ id: linkSeq++, url, info: null, loading: !!(state.engine.ytdlp && state.engine.ytdlp.ok) }));
     state.links.push(...added);
     if (currentView === 'tool' && isUrlTool()) renderFiles();
-    added.filter((l) => l.loading).forEach(async (l) => {
-      const r = await api.linkInfo(l.url);
-      if (r.ok) l.info = r; else l.warn = 'Couldn’t preview this link, but Morph will still try to download it.';
-      l.loading = false;
-      if (currentView === 'tool' && isUrlTool()) renderFiles();
-    });
+    added.filter((l) => l.loading).forEach(loadLinkInfo);
     return urls.length;
+  }
+
+  async function loadLinkInfo(l) {
+    l.loading = true;
+    const r = await api.linkInfo(l.url);
+    if (r.ok) { l.info = r; l.warn = null; } else l.warn = 'Couldn’t preview this link, but Morph will still try to download it.';
+    l.loading = false;
+    if (currentView === 'tool' && isUrlTool()) renderFiles();
   }
 
   function renderLinks() {
@@ -491,7 +497,6 @@
     input.addEventListener('paste', () => setTimeout(() => { if (addLinks(input.value, true)) input.value = ''; }, 0));
     const sites = ['TikTok', 'X / Twitter', 'Instagram', 'Facebook', 'YouTube', 'Reddit', 'Vimeo', '+1,000 more'];
     const head = h('div', { class: 'link-panel' },
-      !y.ok ? installCard('ytdlp') : null,
       h('div', { class: 'link-hero' },
         h('div', { class: 'dz-orb small' }, icon('link')),
         h('div', {}, h('h3', {}, 'Paste a link'), h('p', {}, 'In the app or website tap Share → Copy link, then paste it here. Add as many as you like.'))),
@@ -501,7 +506,9 @@
             try { const t = await navigator.clipboard.readText(); if (!addLinks(t)) input.focus(); } catch { input.focus(); }
           } }, icon('clipboard'), 'Paste'),
           h('button', { class: 'btn accent', onclick: add }, icon('plus'), 'Add'))),
-      h('div', { class: 'dz-types sites' }, sites.map((s) => h('span', { class: 'tag' }, s))));
+      h('div', { class: 'dz-types sites' }, sites.map((s) => h('span', { class: 'tag' }, s))),
+      // Pasting comes first; the one-time setup sits below and can also run from the Download button.
+      !y.ok ? installCard('ytdlp', null, true) : null);
     panel.insertBefore(head, list);
     list.classList.add('only');
     list.replaceChildren(...state.links.map(linkRow));
@@ -539,14 +546,15 @@
   };
   const installState = {};
 
-  function installCard(what, onDone) {
-    const card = h('div', { class: 'install-card', dataset: { install: what } });
+  function installCard(what, onDone, compact) {
+    const card = h('div', { class: 'install-card' + (compact ? ' compact' : ''), dataset: { install: what } });
     card.paint = () => {
       // The Download tool needs FFmpeg too, so one click gets both when both are missing.
       const both = what === 'ytdlp' && !state.engine.ok;
-      const t = both ? { ...INSTALL_TEXT.ytdlp, title: 'One-time setup: get yt-dlp and FFmpeg', body: 'Morph uses two free, open-source helpers: yt-dlp reads links from TikTok, X, Instagram and more, and FFmpeg builds the final file. About 90 MB in total from their official GitHub pages, checked for safety before use.', btn: 'Install both' } : INSTALL_TEXT[what];
+      const t = both ? { ...INSTALL_TEXT.ytdlp, title: 'One-time setup: get yt-dlp and FFmpeg', body: 'Morph uses two free, open-source helpers: yt-dlp reads links from TikTok, X, Instagram and more, and FFmpeg builds the final file. About 90 MB in total from their official GitHub pages, checked for safety before use.', btn: 'Install both' } : { ...INSTALL_TEXT[what] };
       const s = installState[what] || {};
       const pct = s.total ? Math.round((s.received / s.total) * 100) : null;
+      if (compact) t.body = `${both ? 'Free helpers yt-dlp and FFmpeg (about 90 MB)' : 'The free helper yt-dlp (about 18 MB)'} will be installed when you click Download. Or do it now.`;
       const msg = s.error ? s.error : s.busy ? `${s.stage || 'Starting…'}${pct != null && s.total ? ` ${pct}%` : ''}` : t.body;
       card.classList.toggle('err', !!s.error);
       card.replaceChildren(
@@ -578,11 +586,16 @@
       toast(what === 'ytdlp' ? 'All set — paste a link!' : `FFmpeg ${r.engine.version} is ready`, 'check', 'ok');
       confetti();
       onDone && onDone();
+      // Links pasted before setup can now show their title and thumbnail.
+      if (r.engine.ytdlp && r.engine.ytdlp.ok) state.links.filter((l) => !l.info && !l.loading).forEach(loadLinkInfo);
       if (currentView === 'tool') { renderFiles(); updateStart(); }
     }
     return r;
   }
-  const repaintInstall = (what) => document.querySelectorAll(`.install-card[data-install="${what}"]`).forEach((c) => c.paint && c.paint());
+  const repaintInstall = (what) => {
+    document.querySelectorAll(`.install-card[data-install="${what}"]`).forEach((c) => c.paint && c.paint());
+    if (currentView === 'tool' && isUrlTool()) updateStart();
+  };
 
   function onInstallProgress(p) {
     if (p.error) return;
@@ -1036,10 +1049,11 @@
     const btn = $('#start-btn');
     const n = inputsForRun().length;
     if (isUrlTool()) {
-      const y = state.engine.ytdlp && state.engine.ytdlp.ok;
-      const ok = !!(y && state.engine.ok && n);
-      const label = !y ? (state.engine.ok ? 'Install yt-dlp first' : 'Install the helpers first') : !state.engine.ok ? 'Set up FFmpeg first' : !n ? 'Paste a link to start'
-        : `Download ${n} ${state.opts.what === 'audio' ? 'sound' : 'video'}${n > 1 ? 's' : ''}`;
+      const ready = state.engine.ok && state.engine.ytdlp && state.engine.ytdlp.ok;
+      const busy = Object.values(installState).some((s) => s && s.busy);
+      const ok = !!n && !busy;
+      const what = `${n} ${state.opts.what === 'audio' ? 'sound' : 'video'}${n > 1 ? 's' : ''}`;
+      const label = !n ? 'Paste a link to start' : busy ? 'Setting up…' : ready ? `Download ${what}` : `Set up & download ${what}`;
       btn.disabled = !ok;
       $('#start-label').replaceChildren(ok ? icon('download') : '', ok ? ' ' : '', label);
       return;
@@ -1064,6 +1078,12 @@
     if (btn.disabled) return;
     btn.classList.remove('launch'); void btn.offsetWidth; btn.classList.add('launch');
     const inputs = inputsForRun();
+    if (isUrlTool() && !(state.engine.ok && state.engine.ytdlp && state.engine.ytdlp.ok)) {
+      // First download: install the helpers, then carry straight on.
+      updateStart();
+      const r = await runInstall(state.engine.ytdlp && state.engine.ytdlp.ok ? 'ffmpeg' : 'ytdlp');
+      if (!r.ok) { toast(r.error || 'Setup didn’t finish', 'alert', 'err'); updateStart(); return; }
+    }
     try {
       const ids = await api.start(t.id, inputs, JSON.parse(JSON.stringify(state.opts)));
       state.batch = new Set(ids);
@@ -1114,6 +1134,7 @@
     updateActivityButton();
     if (prev && prev.status !== job.status) {
       if (job.status === 'done') {
+        if (!state.settings.returning) setSetting({ returning: true });
         if (!$('#activity').classList.contains('open')) {
           toast(`${baseName(job.output)} is ready`, 'check', 'ok', { label: 'Show', fn: () => api.reveal(job.output) });
         }

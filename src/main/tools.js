@@ -289,7 +289,7 @@ const TOOLS = [
 
   {
     id: 'download', name: 'Download from Link', category: 'Essentials', icon: 'download', color: '#06b6d4',
-    tagline: 'Save videos from TikTok, X, Instagram…',
+    tagline: 'Save videos from TikTok, X & more',
     description: 'Paste a link from TikTok, X (Twitter), Instagram, Facebook, Reddit, YouTube and 1,000+ other sites — or a direct video link.',
     keywords: ['download', 'link', 'url', 'tiktok', 'twitter', 'x', 'instagram', 'youtube', 'facebook', 'reddit', 'save', 'grab', 'stream', 'm3u8'],
     input: 'url', engine: 'ytdlp', accepts: ['link'], multi: 'batch', verb: 'Download',
