@@ -6,6 +6,8 @@ const engine = require('./engine');
 const { publicTools } = require('./tools');
 const { JobQueue, buildJob } = require('./jobs');
 const installer = require('./installer');
+const filters = require('./filters');
+const os = require('os');
 
 const IS_MAC = process.platform === 'darwin';
 const SMOKE = process.argv.includes('--smoke');
@@ -25,6 +27,7 @@ const DEFAULTS = {
   concurrency: 1,
   ytdlpChecked: 0, // last time we looked for a newer yt-dlp
   returning: false, // has finished a job before: the home screen gets a smaller greeting
+  labPresets: [], // saved Effects Lab chains: [{ name, chain }]
 };
 let settings = { ...DEFAULTS };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -157,6 +160,9 @@ const SETTING_RULES = {
   openWhenDone: (v) => typeof v === 'boolean',
   returning: (v) => typeof v === 'boolean',
   concurrency: (v) => Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 4,
+  labPresets: (v) => Array.isArray(v) && v.length <= 200 && JSON.stringify(v).length < 500000
+    && v.every((p) => p && typeof p.name === 'string' && p.name.length <= 80 && Array.isArray(p.chain) && p.chain.length <= 60
+      && p.chain.every((x) => x && /^\w+$/.test(x.name) && (!x.params || typeof x.params === 'object'))),
 };
 
 function cleanSettingsPatch(patch) {
@@ -219,6 +225,32 @@ function registerIpc() {
       const ctx = await buildJob({ toolId, inputs, opts, outputDir: queue.outputDir(), downloadsDir: app.getPath('downloads') });
       return { ok: true, command: ctx.command || engine.commandString(ctx.args), output: ctx.output || ctx.outDir };
     } catch (e) { return { ok: false, error: e.message }; }
+  });
+  // Effects Lab: the effect list, one effect's settings, and a 10-second test run.
+  ipcMain.handle('lab:catalog', async () => {
+    try { return { ok: true, ...(await filters.catalog(engine.bins.ffmpeg)) }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('lab:help', async (_e, name) => {
+    try { return { ok: true, ...(await filters.help(engine.bins.ffmpeg, String(name))) }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+  let labPreview = null;
+  ipcMain.handle('lab:preview', async (_e, { inputs, opts }) => {
+    if (labPreview) labPreview.cancel();
+    const dir = path.join(os.tmpdir(), 'morph-preview');
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f), { force: true, recursive: true });
+      const o = { ...(opts || {}), length: Math.min(10, Number(opts && opts.length) || 10) };
+      const ctx = await buildJob({ toolId: 'lab', inputs: (inputs || []).slice(0, 8), opts: o, outputDir: dir, downloadsDir: dir });
+      const args = [...ctx.args];
+      if (!ctx.graph.generate) args.splice(args.length - 1, 0, '-t', '10');
+      const proc = engine.run(args, { report: !!ctx.report });
+      labPreview = proc;
+      const log = await proc.promise;
+      return { ok: true, file: ctx.output, report: log ? require('./jobs').measurements(log) : null };
+    } catch (e) {
+      return { ok: false, error: e.cancelled ? 'Stopped' : filters.explain(e.detail) || e.message, detail: e.detail || '' };
+    } finally { labPreview = null; }
   });
   ipcMain.handle('job:start', (_e, { toolId, inputs, opts }) => queue.add(toolId, inputs, opts));
   ipcMain.handle('job:cancel', (_e, id) => queue.cancel(id));

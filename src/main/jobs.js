@@ -43,16 +43,27 @@ async function buildJob({ toolId, inputs, opts, outputDir, downloadsDir }) {
   if (tool.engine === 'ytdlp') return buildLinkJob({ tool, inputs, opts, outputDir: outputDir || downloadsDir });
   const infos = await Promise.all(inputs.map((p) => engine.probe(p)));
   const o = resolveOpts(tool, opts);
-  const ctx = { input: inputs[0], inputs, info: infos[0], infos, opts: o };
-  const plan = tool.plan(ctx);
-  const dir = outputDir || path.dirname(inputs[0]);
-  const base = path.parse(inputs[0]).name.replace(/[<>:"/\\|?*]/g, '_');
+  const ctx = { input: inputs[0], inputs, info: infos[0] || {}, infos, opts: o };
+  const plan = await tool.plan(ctx);
+  // A tool can make something from nothing (the Lab's "Generate" effects): it then saves to Downloads.
+  const dir = outputDir || (inputs[0] ? path.dirname(inputs[0]) : downloadsDir);
+  const base = inputs[0] ? path.parse(inputs[0]).name.replace(/[<>:"/\\|?*]/g, '_') : 'morph';
   ctx.output = uniquePath(dir, `${base}-${plan.suffix}`, plan.ext, plan.folder);
   ctx.folder = !!plan.folder;
-  ctx.args = tool.args(ctx);
+  ctx.args = await tool.args(ctx);
   ctx.duration = tool.duration ? tool.duration(ctx) : ctx.info.duration;
   ctx.tool = tool;
   return ctx;
+}
+
+/** Pull the effects' own result lines (e.g. "mean_volume: -20 dB") out of FFmpeg's log. */
+function measurements(log) {
+  const lines = log.split(/\r?\n/)
+    .filter((l) => /^\[Parsed_/.test(l))
+    .map((l) => l.replace(/^\[Parsed_([a-z0-9_]+?)_\d+ @ [^\]]+\]\s*/i, '$1: ').trimEnd())
+    .filter((l) => l.split(': ').slice(1).join(': ').trim() && !/n_samples: 0$/.test(l));
+  if (!lines.length) return null;
+  return lines.length > 400 ? [...lines.slice(0, 200), `… ${lines.length - 400} more lines …`, ...lines.slice(-200)].join('\n') : lines.join('\n');
 }
 
 class JobQueue {
@@ -73,12 +84,14 @@ class JobQueue {
   add(toolId, files, opts) {
     const tool = getTool(toolId);
     if (!tool) throw new Error('Unknown tool');
-    const groups = tool.multi === 'join' ? [files] : files.map((f) => [f]);
+    const join = tool.multi === 'join' || (tool.joinIf && tool.joinIf(opts || {}));
+    const groups = !files.length && tool.noInput && tool.noInput(opts || {}) ? [[]] : join ? [files] : files.map((f) => [f]);
+    if (!groups.length) throw new Error('Add a file first');
     const ids = [];
     for (const inputs of groups) {
       const job = {
         id: nextId++, toolId, toolName: tool.name, icon: tool.icon, color: tool.color, verb: tool.verb,
-        inputs, name: tool.input === 'url' ? shortLink(inputs[0]) : path.basename(inputs[0]) + (inputs.length > 1 ? ` + ${inputs.length - 1} more` : ''),
+        inputs, name: tool.input === 'url' ? shortLink(inputs[0]) : !inputs.length ? 'New file' : path.basename(inputs[0]) + (inputs.length > 1 ? ` + ${inputs.length - 1} more` : ''),
         opts, status: 'queued', progress: 0, eta: null, speed: 0, output: null, error: null, detail: null,
         createdAt: Date.now(), startedAt: null, finishedAt: null, outputSize: 0,
       };
@@ -123,6 +136,7 @@ class JobQueue {
       const proc = engine.run(ctx.args, {
         duration: ctx.duration,
         cwd: ctx.cwd,
+        report: !!ctx.report,
         onProgress: ({ progress, speed }) => {
           if (progress != null) job.progress = progress;
           job.speed = speed;
@@ -132,7 +146,8 @@ class JobQueue {
         },
       });
       this.running.set(job.id, proc);
-      await proc.promise;
+      const log = await proc.promise;
+      if (ctx.report && log) job.report = measurements(log);
       job.status = 'done';
       job.progress = 1;
       job.eta = 0;
@@ -144,6 +159,7 @@ class JobQueue {
       } else {
         job.status = 'error';
         job.error = e.message || String(e);
+        if (job.toolId === 'lab' && e.detail) job.error = require('./filters').explain(e.detail) || job.error;
         job.detail = e.detail || (e.stack || '').split('\n').slice(0, 3).join('\n');
         if (job.command) job.detail = `${job.detail}\n\nCommand:\n${job.command}`;
         cleanup(job.output, job.folder);
@@ -235,4 +251,4 @@ function cleanup(p, folder) {
   } catch { /* ignore */ }
 }
 
-module.exports = { JobQueue, buildJob };
+module.exports = { measurements, JobQueue, buildJob };

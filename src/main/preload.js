@@ -24,6 +24,9 @@ contextBridge.exposeInMainWorld('morph', {
     return () => ipcRenderer.removeListener('engine:changed', h);
   },
   thumb: (file) => invoke('media:thumb', file),
+  labCatalog: () => invoke('lab:catalog'),
+  labHelp: (name) => invoke('lab:help', name),
+  labPreview: (inputs, opts) => invoke('lab:preview', { inputs, opts }),
   pickFiles: (opts) => invoke('dialog:openFiles', opts),
   pickFolder: () => invoke('dialog:openFolder'),
   pathForFile: (file) => webUtils.getPathForFile(file),

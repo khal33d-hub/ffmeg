@@ -13,6 +13,8 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const engine = require('./engine');
+const filters = require('./filters');
 
 const VIDEO_OUT = ['mp4', 'mov', 'mkv', 'webm', 'avi'];
 const AUDIO_OUT = ['mp3', 'm4a', 'wav', 'flac', 'ogg', 'opus', 'aac'];
@@ -258,7 +260,7 @@ const TOOLS = [
     },
   },
   {
-    id: 'extract-audio', name: 'Extract Audio', category: 'Essentials', icon: 'music', color: '#ff5ca8',
+    id: 'extract-audio', name: 'Extract Audio', category: 'Audio', icon: 'music', color: '#ff5ca8',
     tagline: 'Pull the sound out of a video',
     description: 'Save the soundtrack of any video as an audio file — perfect for music, podcasts and voice notes.',
     keywords: ['mp3', 'sound', 'music', 'rip', 'audio only', 'podcast', 'song'],
@@ -343,7 +345,7 @@ const TOOLS = [
 
   /* ===== Edit ===== */
   {
-    id: 'resize', name: 'Resize & Crop', category: 'Edit', icon: 'crop', color: '#3db5ff',
+    id: 'resize', name: 'Resize & Crop', category: 'Video', icon: 'crop', color: '#3db5ff',
     tagline: 'Change size or shape for any screen',
     description: 'Make videos and pictures smaller, or reshape them for Instagram, TikTok, YouTube and more.',
     keywords: ['scale', 'resolution', '1080p', '720p', '4k', 'square', 'vertical', 'tiktok', 'instagram', 'reels', 'shorts', 'aspect'],
@@ -515,7 +517,7 @@ const TOOLS = [
     },
   },
   {
-    id: 'effects', name: 'Effects & Filters', category: 'Edit', icon: 'sparkles', color: '#f472b6',
+    id: 'effects', name: 'Video Effects', category: 'Video', icon: 'sparkles', color: '#f472b6', more: 'video',
     tagline: 'Colors, fades, stabilizing and more',
     description: 'Give your video a look, fix shaky footage, clean up grain, or add smooth fades.',
     keywords: ['filter', 'black and white', 'grayscale', 'sepia', 'vintage', 'fade', 'reverse', 'stabilize', 'shaky', 'blur', 'sharpen', 'color', 'denoise', 'grain'],
@@ -572,7 +574,62 @@ const TOOLS = [
 
   /* ===== Audio ===== */
   {
-    id: 'audio-fix', name: 'Fix Audio', category: 'Audio', icon: 'volume', color: '#34d399',
+    id: 'audio-effects', name: 'Audio Effects', category: 'Audio', icon: 'wave', color: '#2dd4bf',
+    tagline: 'Fades, bass, echo, pitch and more',
+    description: 'Fade in and out, warm up the bass, add echo or change the pitch. Works on songs and on a video’s sound.',
+    keywords: ['fade', 'fade in', 'fade out', 'bass', 'boost', 'treble', 'echo', 'reverb', 'pitch', 'deeper', 'higher', 'chipmunk', 'silence', 'pause', 'podcast', 'effect', 'sound'],
+    accepts: ['audio', 'video'], multi: 'batch', verb: 'Apply effects to', more: 'audio',
+    fields: [
+      { id: 'h-fades', type: 'heading', label: 'Fades' },
+      { id: 'fadeIn', type: 'toggle', label: 'Fade in', hint: 'Start silent and rise to full volume', default: false },
+      { id: 'fadeInLen', type: 'slider', label: 'Fade-in length', min: 1, max: 15, step: 1, default: 3, unit: 's', showIf: { fadeIn: [true] } },
+      { id: 'fadeOut', type: 'toggle', label: 'Fade out', hint: 'Gently drop to silence at the end', default: false },
+      { id: 'fadeOutLen', type: 'slider', label: 'Fade-out length', min: 1, max: 15, step: 1, default: 5, unit: 's', showIf: { fadeOut: [true] } },
+      { id: 'h-tone', type: 'heading', label: 'Tone' },
+      { id: 'bass', type: 'slider', label: 'Bass', min: -12, max: 12, step: 1, default: 0, unit: 'dB', ends: ['Less', 'More'], hint: 'Warmer, punchier low end' },
+      { id: 'treble', type: 'slider', label: 'Treble', min: -12, max: 12, step: 1, default: 0, unit: 'dB', ends: ['Softer', 'Brighter'] },
+      { id: 'h-space', type: 'heading', label: 'Space & pitch' },
+      {
+        id: 'echo', type: 'choice', label: 'Echo', default: 'none',
+        options: [
+          { value: 'none', label: 'None' },
+          { value: 'room', label: 'Small room', hint: 'Subtle' },
+          { value: 'hall', label: 'Hall', hint: 'Spacious' },
+          { value: 'canyon', label: 'Canyon', hint: 'Big repeats' },
+        ],
+      },
+      { id: 'pitch', type: 'slider', label: 'Pitch', min: -12, max: 12, step: 1, default: 0, unit: 'semitones', ends: ['Deeper', 'Higher'], hint: 'Same speed, higher or deeper sound. 12 = one octave.' },
+      { id: 'h-clean', type: 'heading', label: 'Clean up' },
+      { id: 'silence', type: 'toggle', label: 'Remove long silences', hint: 'Cuts pauses longer than a second. Great for voice notes and podcasts', default: false },
+    ],
+    plan: ({ input, info }) => ({ ext: keepExt(input, info), suffix: 'fx' }),
+    args({ input, output, info, opts }) {
+      if (!info.hasAudio) throw new Error('This file has no sound to add effects to.');
+      const af = [];
+      const sr = (info.audio && info.audio.sampleRate) || 44100;
+      if (opts.pitch) {
+        // Shift pitch without changing speed: play faster/slower, then stretch back to the original length.
+        const r = Math.pow(2, opts.pitch / 12);
+        af.push(`asetrate=${Math.round(sr * r)}`, `aresample=${sr}`, atempoChain(1 / r));
+      }
+      if (opts.bass) af.push(`bass=g=${opts.bass}`);
+      if (opts.treble) af.push(`treble=g=${opts.treble}`);
+      const ECHO = { room: 'aecho=0.8:0.6:40|70:0.3|0.2', hall: 'aecho=0.8:0.7:120|240:0.35|0.25', canyon: 'aecho=0.8:0.8:700|1400:0.45|0.3' };
+      if (ECHO[opts.echo]) af.push(ECHO[opts.echo]);
+      const d = info.duration || 0;
+      if (opts.fadeIn) af.push(`afade=t=in:st=0:d=${t(Math.min(opts.fadeInLen, d || opts.fadeInLen))}`);
+      if (opts.fadeOut && d > 0) { const len = Math.min(opts.fadeOutLen, d); af.push(`afade=t=out:st=${t(d - len)}:d=${t(len)}`); }
+      if (opts.silence) af.push('silenceremove=start_periods=1:start_threshold=-50dB:stop_periods=-1:stop_duration=1:stop_threshold=-50dB');
+      if (!af.length) throw new Error('Turn on at least one effect first.');
+      const ext = extOf(output);
+      const a = ['-i', input, '-af', af.join(',')];
+      // A video keeps its picture untouched; only the sound is re-done.
+      if (info.kind === 'video') return [...a, '-map', '0:v:0?', '-map', '0:a:0', '-c:v', 'copy', ...acodec(ext), ...mux(ext), output];
+      return [...a, '-map', '0:a:0', ...encode(ext, info), output];
+    },
+  },
+  {
+    id: 'audio-fix', name: 'Fix Audio', category: 'Audio', icon: 'volume', color: '#34d399', more: 'audio',
     tagline: 'Louder, quieter, cleaner or muted',
     description: "Too quiet? Too loud? Background hiss? Fix the sound of a video or audio file in one go.",
     keywords: ['volume', 'loud', 'quiet', 'mute', 'silence', 'noise', 'normalize', 'boost', 'hiss', 'remove audio'],
@@ -718,7 +775,7 @@ const TOOLS = [
     },
   },
   {
-    id: 'subtitles', name: 'Subtitles', category: 'Create', icon: 'captions', color: '#c084fc',
+    id: 'subtitles', name: 'Subtitles', category: 'Video', icon: 'captions', color: '#c084fc',
     tagline: 'Add captions to a video',
     description: 'Add an .srt or .ass subtitle file to your video — burned in permanently, or as a track viewers can switch on.',
     keywords: ['captions', 'srt', 'ass', 'vtt', 'burn', 'hardsub', 'softsub', 'cc', 'translate'],
@@ -762,7 +819,7 @@ const TOOLS = [
     },
   },
   {
-    id: 'watermark', name: 'Watermark', category: 'Create', icon: 'stamp', color: '#2dd4bf',
+    id: 'watermark', name: 'Watermark', category: 'Video', icon: 'stamp', color: '#2dd4bf',
     tagline: 'Put your logo on a video or photo',
     description: 'Place a logo or image in any corner, at the size and transparency you like.',
     keywords: ['logo', 'overlay', 'brand', 'stamp', 'copyright', 'image on video'],
@@ -795,6 +852,45 @@ const TOOLS = [
       const ext = extOf(output);
       return ['-i', input, '-i', opts.logo, '-filter_complex', fc, '-map', '[v]', ...(info.hasAudio ? ['-map', '0:a:0'] : []), ...encode(ext, info, { crf: 19 }), output];
     },
+  },
+
+  /* ===== Effects Lab ===== */
+  {
+    id: 'lab', name: 'Effects Lab', category: 'Pro', also: ['Audio', 'Video'], icon: 'flask', color: '#a78bfa', badge: 'All effects',
+    tagline: 'Every FFmpeg effect, grouped and searchable',
+    description: 'Every effect FFmpeg has: pick any, stack them in order, tune every setting.',
+    keywords: ['effects', 'filters', 'lab', 'all', 'advanced', 'filter', 'chain', 'audio', 'video', 'generate', 'combine'],
+    accepts: ['video', 'audio', 'image'], multi: 'batch', verb: 'Apply effects to', lab: true,
+    fields: [{ id: 'chain', type: 'lab', default: [] }, { id: 'length', type: 'hidden', default: 10 }],
+    joinIf: (o) => !!o.join,
+    noInput: (o) => !!o.generate,
+    async plan(ctx) {
+      const g = await filters.buildGraph(engine.bins.ffmpeg, ctx.opts.chain, ctx.inputs, ctx.infos, { length: ctx.opts.length });
+      ctx.graph = g;
+      const kind = ctx.info.kind;
+      const steps = (ctx.opts.chain || []).filter((x) => x && x.on !== false);
+      const last = steps.length ? String(steps[steps.length - 1].name) : '';
+      let ext;
+      if (/pic$/.test(last) || (kind === 'image' && g.out.video && !g.out.audio)) ext = kind === 'image' ? keepImageExt(ctx.input) : 'png';
+      else if (g.out.video) ext = kind === 'video' ? keepVideoExt(ctx.input) : 'mp4';
+      else ext = kind === 'audio' ? keepAudioExt(ctx.input) : kind === 'video' ? 'm4a' : 'mp3';
+      return { ext, suffix: g.generate ? 'new' : 'fx' };
+    },
+    args(ctx) {
+      const g = ctx.graph;
+      const ext = extOf(ctx.output);
+      const a = [...g.pre];
+      if (g.graph) a.push('-filter_complex', g.graph);
+      a.push(...g.maps);
+      if (IMAGE_OUT.includes(ext)) return [...g.pre, ...(g.graph ? ['-filter_complex', g.graph] : []), ...g.videoMap, ...imageArgs(ext), ctx.output];
+      if (g.out.video) a.push(...(!g.touched.video && !g.generate && ctx.info.kind === 'video' ? ['-c:v', 'copy'] : vcodec(ext, { crf: 19 })));
+      if (g.out.audio) a.push(...(!g.touched.audio && !g.generate && ext === extOf(ctx.input || '') ? ['-c:a', 'copy'] : acodec(ext)));
+      // Measuring effects print their results; keep them for the job card.
+      ctx.report = (ctx.opts.chain || []).some((x) => x && x.on !== false && filters.LOOKUP[x.name] && filters.LOOKUP[x.name].group === 'measure');
+      if (g.generate) a.push('-t', t(Math.max(0.1, Number(ctx.opts.length) || 10)));
+      return [...a, ...mux(ext), ctx.output];
+    },
+    duration: (ctx) => (ctx.graph.generate ? Number(ctx.opts.length) || 10 : ctx.info.duration),
   },
 
   /* ===== Pro ===== */
@@ -859,7 +955,7 @@ const getTool = (id) => byId.get(id);
 
 /** Strip functions so the list can be sent to the UI. */
 function publicTools() {
-  return TOOLS.map(({ plan, args, duration, ytArgs, ...rest }) => rest);
+  return TOOLS.map(({ plan, args, duration, ytArgs, joinIf, noInput, ...rest }) => rest);
 }
 
 /** Fill in defaults for anything the user didn't set. */

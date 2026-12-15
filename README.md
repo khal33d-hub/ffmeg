@@ -39,8 +39,10 @@ Drop a file in, pick what you want, press the big button. That's it.
 | 🔄 | **Rotate & Flip** | Fix sideways phone videos, mirror selfies |
 | ⏩ | **Change Speed** | 0.25× slow-mo to 8× timelapse, voices keep their natural pitch |
 | 🧩 | **Join Files** | Put clips back-to-back (drag to reorder) — different sizes are handled for you |
-| ✨ | **Effects & Filters** | Black & white, sepia, vintage, vivid, sharpen, blur, **stabilize**, de-grain, reverse, fades |
+| ✨ | **Video Effects** | Black & white, sepia, vintage, vivid, sharpen, blur, **stabilize**, de-grain, reverse, fades |
+| 🎚️ | **Audio Effects** | Fade in / fade out (you pick the length), more or less bass and treble, echo (room, hall, canyon), higher or deeper pitch, remove long silences |
 | 🔊 | **Fix Audio** | Even out loudness, remove background hiss, boost/lower volume, or mute |
+| 🧪 | **Effects Lab** | **Every** effect your FFmpeg has (440+), grouped and searchable — see below |
 | 🎧 | **Add Music** | Add a soundtrack — replace or mix with the original, auto-loop, fade out |
 | 🎞️ | **Make a GIF** | High-quality GIFs with a proper color palette |
 | 📸 | **Screenshots** | Grab one frame, or one every few seconds |
@@ -48,6 +50,8 @@ Drop a file in, pick what you want, press the big button. That's it.
 | 🏷️ | **Watermark** | Put your logo in any corner, any size and transparency |
 | ℹ️ | **Media Info** | Resolution, length, codecs, bitrate and every track — in plain words |
 | ⌨️ | **Custom Command** | Full FFmpeg power for experts, with `{input}`/`{output}` placeholders and ready-made recipes |
+
+The home screen has tabs to narrow the list: **All · Essentials · Audio · Video · Edit · Create · Pro**.
 
 Plus:
 
@@ -63,6 +67,19 @@ Plus:
   <img src="docs/trim.png" alt="Trim tool" width="49%" />
   <img src="docs/resize-light.png" alt="Resize tool in light theme" width="49%" />
 </p>
+
+### Effects Lab: every FFmpeg effect
+
+The task tools above cover what most people need. The **Effects Lab** is for everything else. It reads the list of effects straight from your FFmpeg, so a newer FFmpeg simply shows more.
+
+- **Grouped and searchable.** There are four tabs: **Audio**, **Video**, **Combine** (two files together, such as picture-in-picture, side by side, transitions, mixing sounds or a waveform video from a song) and **Generate** (make something new, like a tone, noise, colour bars or test patterns). Each tab has groups such as *Echo & space*, *Noise & repair*, *Color & light*, *Green screen & masks* and *Measure & analyse*. Effects get plain names (Echo), with FFmpeg's own name next to them (`aecho`).
+- **Stack them.** Add as many effects as you like. They run top to bottom; drag to reorder and switch each one on or off.
+- **Every setting.** The controls for each effect are built from FFmpeg itself: sliders for numbers, switches, dropdowns and text. Effects that support it can run only between two times.
+- **Preview 10 seconds** before doing the whole file. **Save presets** of your favourite stacks.
+- **Measure & analyse** effects (loudness, volume, black frames, scene changes…) show their results on the finished job (click **Results**).
+- The FFmpeg command is shown, as everywhere in Morph.
+
+A few effects need something extra that FFmpeg can't guess, such as a subtitle file, a model file (AI noise removal, speech-to-text) or a LUT. When one is missing, Morph shows FFmpeg's own message about it.
 
 ---
 
@@ -244,6 +261,7 @@ src/
 │   ├── engine.js         finds FFmpeg / yt-dlp, reads media info, runs jobs with live progress
 │   ├── installer.js      one-click, checksum-verified install of FFmpeg and yt-dlp
 │   ├── tools.js          ★ every tool: its options + the FFmpeg arguments it builds
+│   ├── filters.js        Effects Lab: reads FFmpeg's effects, groups them, builds the filter graph
 │   └── jobs.js           queue: batches, cancel, cleanup, output naming
 └── renderer/             ← the UI (plain HTML/CSS/JS, no framework)
     ├── index.html
