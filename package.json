@@ -1,0 +1,97 @@
+{
+  "name": "morph-ffmpeg",
+  "productName": "Morph",
+  "version": "1.0.0",
+  "description": "A friendly, beautiful desktop app for FFmpeg. Convert, compress, trim, and transform video, audio and images without touching the command line.",
+  "main": "src/main/main.js",
+  "author": "Morph contributors",
+  "license": "MIT",
+  "homepage": "https://github.com/YOUR-USERNAME/morph",
+  "keywords": [
+    "ffmpeg",
+    "video",
+    "audio",
+    "converter",
+    "compress",
+    "electron",
+    "gui"
+  ],
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "test": "node scripts/test-tools.js",
+    "smoke": "electron . --smoke",
+    "icon": "electron scripts/make-icon.js",
+    "dist": "electron-builder",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac"
+  },
+  "build": {
+    "appId": "io.github.morph.app",
+    "productName": "Morph",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "package.json",
+      "!**/*.map"
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**",
+      "node_modules/ffprobe-static/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Morph-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Morph-Portable-${version}.${ext}"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.video",
+      "icon": "build/icon.png",
+      "artifactName": "Morph-${version}-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "AudioVideo",
+      "icon": "build/icon.png"
+    },
+    "afterPack": "./scripts/after-pack.js"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.3.0",
+    "ffprobe-static": "^3.1.0"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}
