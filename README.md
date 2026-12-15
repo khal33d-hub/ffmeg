@@ -78,7 +78,9 @@ You don't need to know anything about code to use Morph.
 
 The numbers (`1.0.0`) are the version and change with each release. Not sure which Mac you have? Click the Apple menu → **About This Mac**: it says *Chip: Apple M…* or *Processor: Intel…*.
 
-Ignore the files ending in `.blockmap`, `.yml` or `.zip` and the "Source code" links: those are for developers and automatic updates.
+Ignore the "Source code" links: those are for developers.
+
+> **Mac users:** the Mac versions are built automatically on GitHub's Macs but haven't been tested on a real Mac yet. If something doesn't work, please [open an issue](https://github.com/khal33d-hub/ffmeg/issues).
 
 ### Setup or Portable? (Windows)
 
@@ -197,7 +199,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-A few minutes later the files appear on the Releases page (progress is under the repository's **Actions** tab). The release is created as a draft. Open it, check it and click **Publish release**.
+GitHub's own computers run the tests, then build Windows, Mac (Apple chip) and Mac (Intel) at the same time, and finally put all the files on **one draft release** (about 10–15 minutes; watch it under the repository's **Actions** tab). Nothing is public until you open the draft on the Releases page, write a few lines under *What's new* and click **Publish release**. If any build fails, no release is made: the red ✗ in **Actions** shows why.
 
 **By hand (Windows only).** Run `npm run dist:win`, then on GitHub go to **Releases → Draft a new release**, create a tag such as `v1.0.0`, drag `Morph-Setup-1.0.0.exe` and `Morph-Portable-1.0.0.exe` from `dist/` into the box, and click **Publish release**.
 

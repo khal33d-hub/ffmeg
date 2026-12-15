@@ -1,8 +1,9 @@
 name: Build & Release
 
-# Push a tag like v1.0.0 to build installers for Windows and macOS
-# and attach them to a GitHub Release. You can also run it by hand
-# from the Actions tab (it then just uploads the installers as artifacts).
+# Push a tag like v1.0.0 to build Morph for Windows, Mac (Apple chip) and
+# Mac (Intel), then put all the files on ONE draft GitHub Release for you
+# to check and publish. You can also run it by hand from the Actions tab:
+# it then only builds, and the files are under that run's "Artifacts".
 on:
   push:
     tags: ['v*']
@@ -30,11 +31,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
+          - name: windows
+            os: windows-latest
             args: --win --x64
-          - os: macos-latest
+          - name: mac-apple-chip
+            os: macos-latest
             args: --mac --arm64
-          - os: macos-latest
+          - name: mac-intel
+            os: macos-latest
             args: --mac --x64
             arch: x64
     runs-on: ${{ matrix.os }}
@@ -48,17 +52,50 @@ jobs:
       - run: npm ci
         env:
           npm_config_arch: ${{ matrix.arch }}
-      - name: Build installers
-        run: npx electron-builder ${{ matrix.args }} --publish ${{ startsWith(github.ref, 'refs/tags/') && 'always' || 'never' }}
+      # Build only. Uploading happens once, in the "release" job below, so the
+      # three machines can't race each other and create duplicate releases.
+      - name: Build
+        run: npx electron-builder ${{ matrix.args }} --publish never
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # No paid Apple/Windows signing certificate needed. See README for what users see.
           CSC_IDENTITY_AUTO_DISCOVERY: false
       - uses: actions/upload-artifact@v4
         with:
-          name: morph-${{ matrix.os }}-${{ strategy.job-index }}
+          name: morph-${{ matrix.name }}
           path: |
             dist/*.exe
             dist/*.dmg
-            dist/*.zip
-          if-no-files-found: ignore
+          if-no-files-found: error
+
+  release:
+    # Only for tags (v1.0.0 …), and only if every build worked.
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - run: ls -la files
+      - name: Create draft release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: Morph ${{ github.ref_name }}
+          files: files/*
+          body: |
+            ## Download
+
+            | Your computer | File |
+            |---|---|
+            | **Windows** (most people) | `Morph-Setup-….exe` (installer) |
+            | **Windows**, no install | `Morph-Portable-….exe` |
+            | **Mac with Apple chip** (M1–M4) | `Morph-…-arm64.dmg` |
+            | **Mac with Intel chip** | `Morph-…-x64.dmg` |
+
+            First time opening it? Windows: **More info → Run anyway**. Mac: **right-click → Open → Open**.
+            See the [install guide](https://github.com/khal33d-hub/ffmeg#download--install-for-everyone) for details.
+
+            ## What's new
+            _Write a few lines here before publishing._
