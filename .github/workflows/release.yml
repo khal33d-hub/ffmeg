@@ -59,6 +59,16 @@ jobs:
         env:
           # No paid Apple/Windows signing certificate needed. See README for what users see.
           CSC_IDENTITY_AUTO_DISCOVERY: false
+      # Mac only: prove the app is ad-hoc signed and the signature is valid.
+      # If this fails, Mac users would see "Morph is damaged", so no release is made.
+      - name: Check Mac signature
+        if: runner.os == 'macOS'
+        run: |
+          app=$(find dist -maxdepth 2 -name 'Morph.app' -type d | head -n 1)
+          echo "Checking $app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | tee sig.txt
+          grep -q 'Signature=adhoc' sig.txt
       - uses: actions/upload-artifact@v4
         with:
           name: morph-${{ matrix.name }}

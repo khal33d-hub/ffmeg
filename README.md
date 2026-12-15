@@ -77,12 +77,12 @@ You don't need to know anything about code to use Morph.
 
 | Your computer | Download this file |
 |---|---|
-| **Windows 10 / 11** (most people) | `Morph-Setup-1.0.0.exe` |
-| **Windows**, without installing anything | `Morph-Portable-1.0.0.exe` |
-| **Mac with an Apple chip** (M1, M2, M3, M4) | `Morph-1.0.0-arm64.dmg` |
-| **Mac with an Intel chip** | `Morph-1.0.0-x64.dmg` |
+| **Windows 10 / 11** (most people) | `Morph-Setup-1.0.1.exe` |
+| **Windows**, without installing anything | `Morph-Portable-1.0.1.exe` |
+| **Mac with an Apple chip** (M1, M2, M3, M4) | `Morph-1.0.1-arm64.dmg` |
+| **Mac with an Intel chip** | `Morph-1.0.1-x64.dmg` |
 
-The numbers (`1.0.0`) are the version and change with each release. Not sure which Mac you have? Click the Apple menu → **About This Mac**: it says *Chip: Apple M…* or *Processor: Intel…*. Morph needs **macOS 12 (Monterey) or newer**.
+The numbers (`1.0.1`) are the version and change with each release. Not sure which Mac you have? Click the Apple menu → **About This Mac**: it says *Chip: Apple M…* or *Processor: Intel…*. Morph needs **macOS 12 (Monterey) or newer**.
 
 Ignore the "Source code" links: those are for developers.
 
