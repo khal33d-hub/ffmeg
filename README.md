@@ -60,17 +60,49 @@ Plus:
 
 ---
 
-## Install (for everyone)
+## Download & install (for everyone)
 
-Go to the [**Releases**](../../releases) page and download:
+You don't need to know anything about code to use Morph.
 
-| Your computer | Download |
+### 1. Find the download
+
+1. Open the [**Releases page**](https://github.com/khal33d-hub/ffmeg/releases/latest). (On the repository's main page, it's the **Releases** link in the right-hand column.)
+2. Scroll down to **Assets** under the newest version and click the file for your computer:
+
+| Your computer | Download this file |
 |---|---|
-| Windows | `Morph-Setup-x.y.z.exe` (installer) or `Morph-Portable-x.y.z.exe` (no install) |
-| Mac with Apple chip (M1/M2/M3/M4) | `Morph-x.y.z-arm64.dmg` |
-| Mac with Intel chip | `Morph-x.y.z-x64.dmg` |
+| **Windows 10 / 11** (most people) | `Morph-Setup-1.0.0.exe` |
+| **Windows**, without installing anything | `Morph-Portable-1.0.0.exe` |
+| **Mac with an Apple chip** (M1, M2, M3, M4) | `Morph-1.0.0-arm64.dmg` |
+| **Mac with an Intel chip** | `Morph-1.0.0-x64.dmg` |
 
-FFmpeg is **included** — you don't need to install anything else. If you already have FFmpeg installed, Morph uses yours automatically (you can change this in Settings).
+The numbers (`1.0.0`) are the version and change with each release. Not sure which Mac you have? Click the Apple menu → **About This Mac**: it says *Chip: Apple M…* or *Processor: Intel…*.
+
+Ignore the files ending in `.blockmap`, `.yml` or `.zip` and the "Source code" links: those are for developers and automatic updates.
+
+### Setup or Portable? (Windows)
+
+Both are the same app. The difference is only how it lives on your computer:
+
+| | **Morph-Setup** (installer) | **Morph-Portable** |
+|---|---|---|
+| What it is | Installs Morph like any normal program | One file that runs Morph directly, no installation |
+| Start menu & desktop shortcut | ✅ Yes | ❌ No: double-click the file each time |
+| Uninstall | From **Settings → Apps**, like any program | Just delete the file |
+| Starts up | Fast | A little slower (it unpacks itself each time) |
+| Good for | Everyday use | Trying Morph out, a USB stick, or a PC where you can't install programs |
+
+**If you're unsure, pick Setup.**
+
+### 2. Install it
+
+**Windows (Setup):** double-click `Morph-Setup-….exe`, choose where to install (the default is fine) and click **Install**. Morph then appears in your Start menu and on your desktop.
+
+**Windows (Portable):** move `Morph-Portable-….exe` wherever you like (e.g. your Desktop) and double-click it. That's it.
+
+**Mac:** open the `.dmg` file and drag **Morph** into the **Applications** folder. Then open it from Applications.
+
+FFmpeg is **included**, so there's nothing else to install. If you already have FFmpeg, Morph uses yours automatically (you can change this in Settings). The first time you use **Download from Link**, Morph offers to fetch one small free helper (yt-dlp) for you with one click.
 
 ### “Windows protected your PC” / “Apple cannot check it for malicious software”
 
@@ -80,6 +112,14 @@ Morph is free and isn't signed with a paid certificate, so your computer will wa
 - **macOS:** open the app from Finder with **right-click → Open → Open**. (Or go to *System Settings → Privacy & Security* and click **Open Anyway**.)
 
 You only need to do this once.
+
+### Uninstall
+
+- **Windows (Setup):** *Settings → Apps → Installed apps → Morph → Uninstall*.
+- **Windows (Portable):** delete the `.exe` file.
+- **Mac:** drag Morph from Applications to the Bin.
+
+Your settings and any helpers Morph downloaded are kept in `%APPDATA%\Morph` (Windows) or `~/Library/Application Support/Morph` (Mac); delete that folder too for a completely clean removal.
 
 ---
 
@@ -130,9 +170,26 @@ Other scripts:
 | `npm run dist:win` | Build the Windows installer + portable `.exe` into `dist/` |
 | `npm run dist:mac` | Build the macOS `.dmg` + `.zip` into `dist/` (run on a Mac) |
 
+### Where the built files go
+
+Builds are written to the `dist/` folder (it's ignored by git, so they never end up in the repository):
+
+```
+dist/
+├── Morph-Setup-1.0.0.exe       ← Windows installer (share this)
+├── Morph-Portable-1.0.0.exe    ← Windows portable app (share this)
+├── Morph-1.0.0-arm64.dmg       ← Mac, Apple chip (built on a Mac)
+├── Morph-1.0.0-x64.dmg         ← Mac, Intel chip (built on a Mac)
+└── win-unpacked/Morph.exe      ← the app unpacked, for quick testing only
+```
+
+To try your build without installing it, run `dist/win-unpacked/Morph.exe` (made by `npx electron-builder --win --dir`, the fastest build).
+
 ### Publishing a release
 
-The GitHub Actions workflow in `.github/workflows/release.yml` builds Windows and macOS (Intel + Apple Silicon) installers automatically:
+Users download Morph from the **Releases** page, so the `.exe` / `.dmg` files have to be attached to a release there. Two ways:
+
+**Automatic (recommended).** The workflow in `.github/workflows/release.yml` builds Windows and both Mac versions on GitHub's servers and attaches them to a release for you:
 
 ```bash
 # bump "version" in package.json first, then:
@@ -140,7 +197,9 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-A few minutes later the installers appear on the Releases page.
+A few minutes later the files appear on the Releases page (progress is under the repository's **Actions** tab). The release is created as a draft. Open it, check it and click **Publish release**.
+
+**By hand (Windows only).** Run `npm run dist:win`, then on GitHub go to **Releases → Draft a new release**, create a tag such as `v1.0.0`, drag `Morph-Setup-1.0.0.exe` and `Morph-Portable-1.0.0.exe` from `dist/` into the box, and click **Publish release**.
 
 ---
 
