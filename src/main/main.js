@@ -291,7 +291,7 @@ function runSmoke() {
   win.webContents.once('did-finish-load', async () => {
     try {
       await new Promise((r) => setTimeout(r, 1500));
-      const shots = script ? script.split('|') : ['home'];
+      const shots = script ? script.split(process.env.MORPH_SMOKE_SEP || '|') : ['home'];
       for (const step of shots) {
         if (step !== 'home') await win.webContents.executeJavaScript(step);
         await new Promise((r) => setTimeout(r, 1400));

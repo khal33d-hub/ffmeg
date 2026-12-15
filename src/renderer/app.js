@@ -156,9 +156,10 @@
   function renderEngine() {
     const e = state.engine || {};
     const pill = $('#engine-pill');
+    // Quiet when all is well; only speaks up (red) when something needs setting up.
     pill.classList.toggle('bad', !e.ok);
-    pill.replaceChildren(h('span', { class: 'dot' }), e.ok ? `FFmpeg ${e.version || ''}` : 'FFmpeg not found');
-    pill.title = e.ok ? `Using ${e.source} FFmpeg\n${e.ffmpeg}` : 'Click to set up FFmpeg';
+    pill.replaceChildren(h('span', { class: 'dot' }), e.ok ? 'Ready' : 'Setup needed');
+    pill.title = e.ok ? `Everything’s ready. Using FFmpeg ${e.version || ''}\n${e.ffmpeg}` : 'Morph needs FFmpeg to work. Click to set it up.';
   }
 
   /* =========================================================
@@ -610,16 +611,22 @@
     pv.style.setProperty('--c', state.tool.color);
     const badge = h('div', { class: 'pv-badge' }, f.info.kind === 'image' ? `${f.info.width}×${f.info.height}` : `${f.info.kind === 'audio' ? 'Audio' : 'Video'} · ${fmtDur(f.info.duration)}`);
 
+    // The frame takes the picture's own shape, so there are no black bars around it.
+    const frame = h('div', { class: 'pv-frame' });
+    if (f.info.kind !== 'audio' && f.info.width && f.info.height) frame.style.setProperty('--ar', String(f.info.width / f.info.height));
+    pv.replaceChildren(frame);
+
     if (f.info.kind === 'image') {
       const img = h('img', { class: 'media', src: fileUrl(f.path) });
       img.onerror = () => { if (f.thumb) img.src = fileUrl(f.thumb); };
-      pv.replaceChildren(img, badge);
+      frame.replaceChildren(img, badge);
       return;
     }
     let media;
     const nodes = [];
     if (f.info.kind === 'video') {
-      media = h('video', { src: fileUrl(f.path), preload: 'metadata', playsinline: true });
+      // The thumbnail shows straight away, so the box is never an empty black rectangle.
+      media = h('video', { src: fileUrl(f.path), preload: 'metadata', playsinline: true, poster: f.thumb ? fileUrl(f.thumb) : '' });
       media.onerror = () => {
         // Chromium can't play every format (e.g. AVI, some MKV). Show a still frame instead.
         const still = h('img', { class: 'media', src: f.thumb ? fileUrl(f.thumb) : '' });
@@ -649,7 +656,7 @@
       const r = state.opts.range;
       if (r && hasField('range') && media.dataset.loopSel === '1' && media.currentTime >= r.end) { media.currentTime = r.start; }
     });
-    pv.replaceChildren(...nodes, badge, controls);
+    frame.replaceChildren(...nodes, badge, controls);
   }
 
   function togglePlay() {
@@ -1431,7 +1438,7 @@
   }
 
   // Exposed for the automated screenshot check (npm run smoke).
-  window.__morph = { openTool, addFiles, addLinks, openDrawer, openSettings, openSetupModal, state };
+  window.__morph = { openTool, goHome, addFiles, addLinks, openDrawer, openSettings, openSetupModal, state };
 
   init().catch((e) => {
     console.error(e);
