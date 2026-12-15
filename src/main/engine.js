@@ -155,7 +155,9 @@ function killTree(child) {
 /** Ask a website about a link: title, thumbnail, length… (no download). */
 async function linkInfo(url) {
   if (!ytdlp.path) throw new Error('yt-dlp is not installed');
-  const out = await collect(ytdlp.path, ['-J', '--no-playlist', '--no-warnings', '--socket-timeout', '20', url], {
+  // Accept only web links. "--" stops yt-dlp reading the link as an option (e.g. --exec).
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url.trim())) throw new Error('That doesn’t look like a web link.');
+  const out = await collect(ytdlp.path, ['-J', '--no-playlist', '--no-warnings', '--socket-timeout', '20', '--', url.trim()], {
     timeout: 45000, env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
   });
   const j = JSON.parse(out);

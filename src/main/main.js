@@ -142,6 +142,33 @@ const FILTERS = {
   ffmpeg: IS_MAC || process.platform === 'linux' ? [] : [{ name: 'FFmpeg', extensions: ['exe'] }],
 };
 
+/**
+ * The settings the UI may change, and the values each one accepts. Anything else
+ * is dropped. ffmpegPath is not here on purpose: it changes only through the
+ * "Locate your ffmpeg program" dialog (ffmpeg:choose) or ffmpeg:reset, so the
+ * UI can never choose which program Morph runs.
+ */
+const SETTING_RULES = {
+  theme: (v) => ['system', 'dark', 'light'].includes(v),
+  motion: (v) => ['full', 'reduced'].includes(v),
+  outputMode: (v) => ['same', 'custom'].includes(v),
+  outputDir: (v) => typeof v === 'string' && (v === '' || path.isAbsolute(v)),
+  notify: (v) => typeof v === 'boolean',
+  openWhenDone: (v) => typeof v === 'boolean',
+  returning: (v) => typeof v === 'boolean',
+  concurrency: (v) => Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 4,
+};
+
+function cleanSettingsPatch(patch) {
+  const out = {};
+  if (!patch || typeof patch !== 'object') return out;
+  for (const [key, ok] of Object.entries(SETTING_RULES)) {
+    if (Object.prototype.hasOwnProperty.call(patch, key) && ok(patch[key])) out[key] = patch[key];
+  }
+  if ('concurrency' in out) out.concurrency = Number(out.concurrency);
+  return out;
+}
+
 function registerIpc() {
   ipcMain.handle('tools:list', () => publicTools());
   ipcMain.handle('engine:info', () => engine.info());
@@ -204,7 +231,8 @@ function registerIpc() {
   ipcMain.handle('shell:external', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
 
   ipcMain.handle('settings:get', () => ({ ...settings, appVersion: app.getVersion(), platform: process.platform, downloadsDir: app.getPath('downloads') }));
-  ipcMain.handle('settings:set', async (_e, patch) => {
+  ipcMain.handle('settings:set', async (_e, raw) => {
+    const patch = cleanSettingsPatch(raw);
     const before = settings.ffmpegPath;
     settings = { ...settings, ...patch };
     saveSettings();
