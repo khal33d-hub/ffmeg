@@ -11,6 +11,18 @@ contextBridge.exposeInMainWorld('morph', {
   engine: () => invoke('engine:info'),
   redetect: () => invoke('engine:redetect'),
   probe: (file) => invoke('media:probe', file),
+  linkInfo: (url) => invoke('link:info', url),
+  install: (what) => invoke('install:run', what),
+  onInstall: (cb) => {
+    const h = (_e, p) => cb(p);
+    ipcRenderer.on('install:progress', h);
+    return () => ipcRenderer.removeListener('install:progress', h);
+  },
+  onEngine: (cb) => {
+    const h = (_e, p) => cb(p);
+    ipcRenderer.on('engine:changed', h);
+    return () => ipcRenderer.removeListener('engine:changed', h);
+  },
   thumb: (file) => invoke('media:thumb', file),
   pickFiles: (opts) => invoke('dialog:openFiles', opts),
   pickFolder: () => invoke('dialog:openFolder'),

@@ -287,6 +287,60 @@ const TOOLS = [
     args: ({ input, output, info, opts }) => ['-i', input, '-vn', '-map', '0:a:0', ...encode(opts.format, info, { kbps: Number(opts.kbps) }), output],
   },
 
+  {
+    id: 'download', name: 'Download from Link', category: 'Essentials', icon: 'download', color: '#06b6d4',
+    tagline: 'Save videos from TikTok, X, Instagram…',
+    description: 'Paste a link from TikTok, X (Twitter), Instagram, Facebook, Reddit, YouTube and 1,000+ other sites — or a direct video link.',
+    keywords: ['download', 'link', 'url', 'tiktok', 'twitter', 'x', 'instagram', 'youtube', 'facebook', 'reddit', 'save', 'grab', 'stream', 'm3u8'],
+    input: 'url', engine: 'ytdlp', accepts: ['link'], multi: 'batch', verb: 'Download',
+    fields: [
+      {
+        id: 'what', type: 'choice', label: 'What do you want?', default: 'video',
+        options: [
+          { value: 'video', label: 'Video', hint: 'MP4 with sound', icon: 'video' },
+          { value: 'audio', label: 'Sound only', hint: 'Just the audio', icon: 'music' },
+        ],
+      },
+      {
+        id: 'quality', type: 'choice', label: 'Video quality', default: 'best', showIf: { what: ['video'] },
+        options: [
+          { value: 'best', label: 'Best', hint: 'Highest available' },
+          { value: '1080', label: '1080p', hint: 'Full HD' },
+          { value: '720', label: '720p', hint: 'Smaller file' },
+          { value: '480', label: '480p', hint: 'Smallest' },
+        ],
+      },
+      {
+        id: 'audioFormat', type: 'choice', label: 'Audio format', default: 'mp3', showIf: { what: ['audio'] },
+        options: [
+          { value: 'mp3', label: 'MP3', hint: 'Plays anywhere' },
+          { value: 'm4a', label: 'M4A', hint: 'Best quality, no re-encoding' },
+        ],
+      },
+    ],
+    /** Arguments for yt-dlp. MORPHP/MORPHF lines are parsed by engine.runYtdlp for progress and the final file. */
+    ytArgs({ url, outDir, opts, ffmpeg }) {
+      const a = [
+        '--no-playlist', '--newline', '--no-colors', '--progress', '--no-mtime', '--no-simulate', '--encoding', 'utf-8',
+        '--progress-template', 'download:MORPHP %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s',
+        '--print', 'after_move:MORPHF %(filepath)s',
+        // A % in the folder name would be read as a template field, so escape it.
+        '-o', path.join(outDir.replace(/%/g, '%%'), '%(title).80B [%(id)s].%(ext)s'),
+      ];
+      if (process.platform === 'win32') a.push('--windows-filenames');
+      if (ffmpeg) a.push('--ffmpeg-location', ffmpeg);
+      if (opts.what === 'audio') {
+        a.push('-f', 'ba/b', '-x', '--audio-format', opts.audioFormat === 'm4a' ? 'm4a' : 'mp3', '--audio-quality', '0');
+      } else {
+        // Prefer H.264 + AAC so the file plays everywhere (phones, Windows, QuickTime).
+        const res = opts.quality === 'best' ? 'res' : `res:${Number(opts.quality) || 1080}`;
+        a.push('-f', 'bv*+ba/b', '-S', `${res},vcodec:h264,acodec:aac`, '--merge-output-format', 'mp4');
+      }
+      a.push('--', url);
+      return a;
+    },
+  },
+
   /* ===== Edit ===== */
   {
     id: 'resize', name: 'Resize & Crop', category: 'Edit', icon: 'crop', color: '#3db5ff',
@@ -805,7 +859,7 @@ const getTool = (id) => byId.get(id);
 
 /** Strip functions so the list can be sent to the UI. */
 function publicTools() {
-  return TOOLS.map(({ plan, args, duration, ...rest }) => rest);
+  return TOOLS.map(({ plan, args, duration, ytArgs, ...rest }) => rest);
 }
 
 /** Fill in defaults for anything the user didn't set. */

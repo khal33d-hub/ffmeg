@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob:; media-src 'self' file: blob:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob: https:; media-src 'self' file: blob:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Morph</title>
   <link rel="stylesheet" href="styles.css" />
@@ -76,7 +76,7 @@
               <button class="link-btn" id="dest-change">Change</button>
             </div>
             <details class="cmd" id="cmd-box">
-              <summary><span class="cmd-ico"></span> Show the FFmpeg command <span class="chev"></span></summary>
+              <summary><span class="cmd-ico"></span> Show the <span id="cmd-name">FFmpeg</span> command <span class="chev"></span></summary>
               <div class="cmd-body">
                 <pre id="cmd-text">Add a file to see the command.</pre>
                 <button class="icon-btn small" id="cmd-copy" title="Copy command"></button>

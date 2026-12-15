@@ -5,9 +5,12 @@ const fs = require('fs');
 const engine = require('./engine');
 const { publicTools } = require('./tools');
 const { JobQueue, buildJob } = require('./jobs');
+const installer = require('./installer');
 
 const IS_MAC = process.platform === 'darwin';
 const SMOKE = process.argv.includes('--smoke');
+// Tests can run with their own data folder so they never touch the user's settings.
+if (process.env.MORPH_USER_DATA) app.setPath('userData', path.resolve(process.env.MORPH_USER_DATA));
 const DEV = process.argv.includes('--dev');
 
 /* ---------------- settings ---------------- */
@@ -20,6 +23,7 @@ const DEFAULTS = {
   notify: true,
   openWhenDone: false,
   concurrency: 1,
+  ytdlpChecked: 0, // last time we looked for a newer yt-dlp
 };
 let settings = { ...DEFAULTS };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -93,7 +97,7 @@ function send(channel, payload) {
 
 /* ---------------- jobs ---------------- */
 const queue = new JobQueue({
-  getSettings: () => settings,
+  getSettings: () => ({ ...settings, downloadsDir: app.getPath('downloads') }),
   concurrency: 1,
   onUpdate: (job) => {
     send('job:update', job);
@@ -140,9 +144,32 @@ const FILTERS = {
 function registerIpc() {
   ipcMain.handle('tools:list', () => publicTools());
   ipcMain.handle('engine:info', () => engine.info());
-  ipcMain.handle('engine:redetect', async () => engine.resolve(settings.ffmpegPath));
+  ipcMain.handle('engine:redetect', async () => { await engine.resolveYtdlp(); return engine.resolve(settings.ffmpegPath); });
 
   ipcMain.handle('media:probe', async (_e, file) => engine.probe(file));
+  ipcMain.handle('link:info', async (_e, url) => {
+    try { return { ok: true, ...(await engine.linkInfo(url)) }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+
+  // One-click installers for people who don't have FFmpeg / yt-dlp.
+  const installing = {};
+  ipcMain.handle('install:run', async (_e, what) => {
+    if (installing[what]) return installing[what];
+    const fn = what === 'ytdlp' ? installer.installYtdlp : what === 'ffmpeg' ? installer.installFfmpeg : null;
+    if (!fn) throw new Error('Unknown tool');
+    installing[what] = (async () => {
+      try {
+        await fn(binDir(), (p) => send('install:progress', { what, ...p }));
+        if (what === 'ffmpeg') await engine.resolve(settings.ffmpegPath);
+        else { await engine.resolveYtdlp(); settings.ytdlpChecked = Date.now(); saveSettings(); }
+        return { ok: true, engine: engine.info() };
+      } catch (e) {
+        send('install:progress', { what, error: e.message });
+        return { ok: false, error: e.message, engine: engine.info() };
+      } finally { delete installing[what]; }
+    })();
+    return installing[what];
+  });
   ipcMain.handle('media:thumb', async (_e, file) => {
     try { return await engine.thumbnail(file, await engine.probe(file)); } catch { return null; }
   });
@@ -161,8 +188,8 @@ function registerIpc() {
 
   ipcMain.handle('job:preview', async (_e, { toolId, inputs, opts }) => {
     try {
-      const ctx = await buildJob({ toolId, inputs, opts, outputDir: queue.outputDir() });
-      return { ok: true, command: engine.commandString(ctx.args), output: ctx.output };
+      const ctx = await buildJob({ toolId, inputs, opts, outputDir: queue.outputDir(), downloadsDir: app.getPath('downloads') });
+      return { ok: true, command: ctx.command || engine.commandString(ctx.args), output: ctx.output || ctx.outDir };
     } catch (e) { return { ok: false, error: e.message }; }
   });
   ipcMain.handle('job:start', (_e, { toolId, inputs, opts }) => queue.add(toolId, inputs, opts));
@@ -175,7 +202,7 @@ function registerIpc() {
   ipcMain.handle('shell:open', (_e, p) => (p && fs.existsSync(p) ? shell.openPath(p) : 'missing'));
   ipcMain.handle('shell:external', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
 
-  ipcMain.handle('settings:get', () => ({ ...settings, appVersion: app.getVersion(), platform: process.platform }));
+  ipcMain.handle('settings:get', () => ({ ...settings, appVersion: app.getVersion(), platform: process.platform, downloadsDir: app.getPath('downloads') }));
   ipcMain.handle('settings:set', async (_e, patch) => {
     const before = settings.ffmpegPath;
     settings = { ...settings, ...patch };
@@ -206,6 +233,26 @@ function registerIpc() {
   });
 }
 
+/* ---------------- downloaded tools ---------------- */
+const binDir = () => path.join(app.getPath('userData'), 'bin');
+
+/** Websites change often, so keep Morph's own yt-dlp fresh (checked at most every 3 days). */
+async function autoUpdateYtdlp() {
+  const y = engine.info().ytdlp;
+  if (!y.ok || y.source !== 'downloaded') return;
+  if (Date.now() - (settings.ytdlpChecked || 0) < 3 * 24 * 3600 * 1000) return;
+  try {
+    const latest = await installer.latestYtdlp();
+    settings.ytdlpChecked = Date.now();
+    saveSettings();
+    if (latest && latest !== y.version) {
+      await installer.installYtdlp(binDir());
+      await engine.resolveYtdlp();
+      send('engine:changed', engine.info());
+    }
+  } catch { /* offline — try again next time */ }
+}
+
 /* ---------------- lifecycle ---------------- */
 const gotLock = SMOKE || app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
@@ -217,7 +264,8 @@ else {
     loadSettings();
     nativeTheme.themeSource = settings.theme;
     queue.concurrency = Math.max(1, Math.min(4, Number(settings.concurrency) || 1));
-    await engine.resolve(settings.ffmpegPath);
+    engine.setManagedDir(binDir());
+    await Promise.all([engine.resolve(settings.ffmpegPath), engine.resolveYtdlp()]);
     registerIpc();
     createWindow();
 
@@ -226,6 +274,7 @@ else {
     });
 
     if (SMOKE) runSmoke();
+    else setTimeout(autoUpdateYtdlp, 8000);
 
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   });

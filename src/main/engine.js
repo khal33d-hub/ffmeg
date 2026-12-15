@@ -67,8 +67,21 @@ function readVersion(ffmpegPath) {
   });
 }
 
+/* Test switches (used by the automated checks, never needed by users):
+ *   MORPH_FORCE_BUNDLED=1  ignore FFmpeg installed on the system
+ *   MORPH_SIMULATE_FRESH=1 behave like a computer with no FFmpeg / yt-dlp at all,
+ *                          except copies Morph installed itself                     */
+const FORCE_BUNDLED = !!process.env.MORPH_FORCE_BUNDLED;
+const FRESH = !!process.env.MORPH_SIMULATE_FRESH;
+
+/** Folder where Morph keeps tools it downloaded itself (set by main.js). */
+let managedDir = null;
+function setManagedDir(dir) { managedDir = dir; }
+const managed = (name) => (managedDir && exists(path.join(managedDir, name + EXE)) ? path.join(managedDir, name + EXE) : null);
+
 /**
- * Decide which binaries to use. Order: user's custom choice -> system install -> bundled copy.
+ * Decide which binaries to use.
+ * Order: your custom choice -> installed on the system -> bundled with Morph -> downloaded by Morph.
  */
 async function resolve(customFfmpeg) {
   const candidates = [];
@@ -77,14 +90,14 @@ async function resolve(customFfmpeg) {
     const probe = path.join(dir, 'ffprobe' + EXE);
     candidates.push({ ffmpeg: customFfmpeg, ffprobe: exists(probe) ? probe : null, source: 'custom' });
   }
-  // MORPH_FORCE_BUNDLED=1 skips the system copy (used to test release builds).
-  const sysF = process.env.MORPH_FORCE_BUNDLED ? null : findOnSystem('ffmpeg');
+  const sysF = FORCE_BUNDLED || FRESH ? null : findOnSystem('ffmpeg');
   if (sysF) candidates.push({ ffmpeg: sysF, ffprobe: findOnSystem('ffprobe'), source: 'system' });
-  const bunF = bundledPath('ffmpeg-static');
+  const bunF = FRESH ? null : bundledPath('ffmpeg-static');
   if (bunF) candidates.push({ ffmpeg: bunF, ffprobe: bundledPath('ffprobe-static'), source: 'bundled' });
+  if (managed('ffmpeg')) candidates.push({ ffmpeg: managed('ffmpeg'), ffprobe: managed('ffprobe'), source: 'downloaded' });
 
   for (const c of candidates) {
-    if (!c.ffprobe) c.ffprobe = bundledPath('ffprobe-static') || (process.env.MORPH_FORCE_BUNDLED ? null : findOnSystem('ffprobe'));
+    if (!c.ffprobe) c.ffprobe = (FRESH ? null : bundledPath('ffprobe-static')) || (FORCE_BUNDLED || FRESH ? null : findOnSystem('ffprobe')) || managed('ffprobe');
     const version = await readVersion(c.ffmpeg);
     if (version && c.ffprobe) {
       Object.assign(bins, c, { version });
@@ -95,14 +108,142 @@ async function resolve(customFfmpeg) {
   return info();
 }
 
+/* ---------------- yt-dlp (downloads from websites) ---------------- */
+const ytdlp = { path: null, version: null, source: null };
+
+function readYtdlpVersion(p) {
+  return new Promise((resolve) => {
+    try {
+      const c = spawn(p, ['--version'], { windowsHide: true });
+      let out = '';
+      c.stdout.on('data', (d) => (out += d));
+      c.on('error', () => resolve(null));
+      c.on('close', (code) => resolve(code === 0 && /^\d{4}\.\d/.test(out.trim()) ? out.trim() : null));
+    } catch { resolve(null); }
+  });
+}
+
+/** Order: Morph's own copy (kept up to date automatically) -> installed on the system. */
+async function resolveYtdlp() {
+  const candidates = [];
+  if (managed('yt-dlp')) candidates.push({ path: managed('yt-dlp'), source: 'downloaded' });
+  const sys = FRESH ? null : findOnSystem('yt-dlp');
+  if (sys) candidates.push({ path: sys, source: 'system' });
+  for (const c of candidates) {
+    const version = await readYtdlpVersion(c.path);
+    if (version) { Object.assign(ytdlp, c, { version }); return { ...ytdlp }; }
+  }
+  Object.assign(ytdlp, { path: null, version: null, source: null });
+  return { ...ytdlp };
+}
+
 function info() {
-  return { ok: !!bins.ffmpeg, ...bins };
+  return { ok: !!bins.ffmpeg, ...bins, ytdlp: { ok: !!ytdlp.path, ...ytdlp } };
+}
+
+/** Kill a process and everything it started (yt-dlp launches FFmpeg itself). */
+function killTree(child) {
+  if (!child || child.exitCode != null) return;
+  if (IS_WIN) {
+    try { spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }); } catch { /* gone */ }
+  } else {
+    try { child.kill('SIGTERM'); } catch { /* gone */ }
+    setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* gone */ } }, 1500);
+  }
+}
+
+/** Ask a website about a link: title, thumbnail, length… (no download). */
+async function linkInfo(url) {
+  if (!ytdlp.path) throw new Error('yt-dlp is not installed');
+  const out = await collect(ytdlp.path, ['-J', '--no-playlist', '--no-warnings', '--socket-timeout', '20', url], {
+    timeout: 45000, env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
+  });
+  const j = JSON.parse(out);
+  return {
+    title: j.title || j.fulltitle || '',
+    uploader: j.uploader || j.channel || j.uploader_id || '',
+    duration: Number(j.duration) || 0,
+    thumbnail: j.thumbnail || '',
+    site: j.extractor_key || j.extractor || '',
+    width: j.width || 0,
+    height: j.height || 0,
+  };
+}
+
+function friendlyYtdlpError(text) {
+  const s = text || '';
+  const rules = [
+    [/Unsupported URL/i, "That website or link isn't supported. Check the link, or try a direct link to the video."],
+    [/logged.?in|log ?in|sign ?in|--cookies|account credentials|private|NSFW|age.?restrict/i, "This video is private, age-restricted or needs you to be logged in, so it can't be downloaded."],
+    [/HTTP Error 404|not found|does not exist|has been removed|unavailable/i, 'The video was not found. It may have been deleted, or the link is wrong.'],
+    [/IP address is blocked|not available in your (country|region)|geo.?restrict/i, 'This website blocks this video in your country or network.'],
+    [/HTTP Error 429|rate.?limit|too many requests/i, 'The website is limiting downloads right now. Wait a few minutes and try again.'],
+    [/No video could be found|no video formats|Requested format is not available/i, "There's no video in that post (it might be a photo or text only)."],
+    [/getaddrinfo|Unable to download webpage|timed out|Connection|network/i, "Couldn't reach the website. Check your internet connection."],
+    [/ffmpeg.*not (found|installed)/i, 'FFmpeg is needed to finish this download. Set it up in Settings.'],
+  ];
+  for (const [re, msg] of rules) if (re.test(s)) return msg;
+  return "The download didn't work. Updating yt-dlp in Settings often fixes this, because websites change often.";
+}
+
+/**
+ * Run yt-dlp. Reports { progress, speed (bytes/s), eta, stage }. Resolves with the saved file path.
+ */
+function runYtdlp(args, { onProgress } = {}) {
+  if (!ytdlp.path) throw new Error('yt-dlp is not installed');
+  const child = spawn(ytdlp.path, args, { windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
+  let log = '';
+  let cancelled = false;
+  let file = null;
+  let stage = 0;
+  let lastP = 0;
+  const bufs = { out: '', err: '' };
+  const handle = (which) => (d) => {
+    const text = String(d);
+    log += text;
+    if (log.length > 20000) log = log.slice(-20000);
+    const lines = (bufs[which] + text).split(/\r?\n/);
+    bufs[which] = lines.pop();
+    for (const line of lines) {
+      if (line.startsWith('MORPHF ')) file = line.slice(7).trim();
+      else if (line.startsWith('MORPHP ')) {
+        const [down, total, est, speed, eta] = line.slice(7).trim().split(/\s+/).map((x) => Number(x));
+        const t = (Number.isFinite(total) && total) || (Number.isFinite(est) && est);
+        if (!t) continue;
+        const p = Math.min(1, down / t);
+        if (!Number.isFinite(p)) continue;
+        if (p + 0.2 < lastP) stage++; // a new file started (video, then audio)
+        lastP = p;
+        onProgress && onProgress({ progress: p, speed: Number.isFinite(speed) ? speed : 0, eta: Number.isFinite(eta) ? eta : null, stage });
+      } else if (/\[(Merger|ExtractAudio|VideoConvertor|FixupM3u8|Fixup\w*)\]/.test(line)) {
+        onProgress && onProgress({ progress: 0.995, finishing: true });
+      }
+    }
+  };
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+  child.stdout.on('data', handle('out'));
+  child.stderr.on('data', handle('err'));
+  const promise = new Promise((resolve, reject) => {
+    child.on('error', (e) => reject(Object.assign(new Error('Could not start yt-dlp: ' + e.message), { detail: e.message })));
+    child.on('close', (code) => {
+      for (const k of ['out', 'err']) if (bufs[k].startsWith('MORPHF ')) file = bufs[k].slice(7).trim();
+      if (cancelled) return reject(Object.assign(new Error('Cancelled'), { cancelled: true }));
+      if (code === 0 && file) return resolve(file);
+      const errLines = log.split('\n').filter((l) => /ERROR|error/i.test(l)).join('\n');
+      const err = new Error(friendlyYtdlpError(errLines || log));
+      err.detail = (errLines || log).trim().slice(-4000) || `yt-dlp exited with code ${code}`;
+      reject(err);
+    });
+  });
+  return { promise, cancel: () => { cancelled = true; killTree(child); }, child };
 }
 
 function collect(cmd, args, opts = {}) {
   return new Promise((resolve, reject) => {
     const c = spawn(cmd, args, { windowsHide: true, ...opts });
     let out = '', err = '';
+    c.stdout.setEncoding('utf8');
     c.stdout.on('data', (d) => (out += d));
     c.stderr.on('data', (d) => (err += d));
     c.on('error', reject);
@@ -273,9 +414,11 @@ function run(args, { duration = 0, cwd, onProgress } = {}) {
 }
 
 /** Render an argument list the way you'd type it in a terminal. */
-function commandString(args) {
+function commandString(args, bin = 'ffmpeg') {
   const q = (a) => (a === '' ? '""' : /[\s"'&|<>^;()]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
-  return ['ffmpeg', ...args.map(q)].join(' ');
+  return [bin, ...args.map(q)].join(' ');
 }
 
-module.exports = { resolve, info, probe, thumbnail, run, commandString, friendlyError, bins };
+module.exports = {
+  resolve, resolveYtdlp, setManagedDir, info, probe, thumbnail, run, runYtdlp, linkInfo, commandString, friendlyError, bins, ytdlp,
+};

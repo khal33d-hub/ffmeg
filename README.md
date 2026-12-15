@@ -4,7 +4,7 @@
 
 <h1 align="center">Morph</h1>
 <p align="center"><b>A friendly, beautiful face for FFmpeg.</b><br/>
-Convert, compress, trim and transform video, audio and images — no command line, no jargon.</p>
+Convert, compress, trim and transform video, audio and images — or save videos from TikTok, X and 1,000+ sites. No command line, no jargon.</p>
 
 <p align="center">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-7c5cff" />
@@ -24,6 +24,7 @@ Drop a file in, pick what you want, press the big button. That's it.
 
 | | Tool | What it does |
 |---|---|---|
+| ⬇️ | **Download from Link** | Paste a TikTok, X (Twitter), Instagram, Facebook, Reddit, YouTube… link and save the video (MP4) or just the sound (MP3/M4A) |
 | 🔁 | **Convert** | MP4, MOV, MKV, WebM, AVI, MP3, M4A, WAV, FLAC, OGG, Opus, GIF, JPG, PNG, WebP |
 | 🗜️ | **Compress** | Make videos smaller — pick a quality, or type a target size like *“under 25 MB”* |
 | ✂️ | **Trim & Cut** | Drag handles on a timeline to keep just the part you want |
@@ -50,6 +51,7 @@ Plus:
 - **Dark & light themes**, smooth animations (with a *reduced motion* option), drag & drop everywhere.
 - **Private** – everything happens on your computer. Nothing is uploaded anywhere.
 - **Notifications** when a long job finishes in the background.
+- **Sets itself up** – no FFmpeg or yt-dlp on the computer? Morph offers a one-click install (see below).
 
 <p align="center">
   <img src="docs/trim.png" alt="Trim tool" width="49%" />
@@ -81,13 +83,37 @@ You only need to do this once.
 
 ---
 
+## Downloading from links
+
+The **Download from Link** tool uses [yt-dlp](https://github.com/yt-dlp/yt-dlp), a free open-source helper that understands TikTok, X, Instagram, Facebook, Reddit, Vimeo, YouTube and [1,000+ other sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). FFmpeg then joins the picture and sound into one file.
+
+- Paste one or many links (or press <kbd>Ctrl</kbd>+<kbd>V</kbd> anywhere in Morph, or drag a link in from your browser). Morph shows each video's title, thumbnail and length before you download.
+- Files go to your **Downloads** folder (change it in Settings). Video is saved as H.264/AAC MP4 so it plays on any phone or computer.
+- Private, age-restricted or login-only posts can't be downloaded. Some sites may block certain networks or regions; YouTube sometimes needs extra steps that yt-dlp documents.
+- **Only download things you have the right to.** Respect the site's terms and the creator's copyright.
+
+## One-click setup of FFmpeg and yt-dlp
+
+Morph uses copies that are already on your computer when it can find them (on `PATH`, Homebrew, WinGet, Scoop, Chocolatey…). If something is missing, it offers to install it for you, just for Morph, with no admin rights:
+
+| Helper | Downloaded from | How it's checked |
+|---|---|---|
+| **FFmpeg + ffprobe** | official [`ffmpeg-static` release](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) for your system | SHA-256 from GitHub's release metadata |
+| **yt-dlp** | latest [yt-dlp release](https://github.com/yt-dlp/yt-dlp/releases/latest) (single file, no Python needed) | SHA-256 from yt-dlp's own `SHA2-256SUMS` |
+
+A file whose checksum doesn't match is deleted and never run. They are stored in Morph's data folder (`%APPDATA%\Morph\bin` on Windows, `~/Library/Application Support/Morph/bin` on Mac). Because websites change often, Morph's own copy of yt-dlp checks for a newer version every few days, and you can update it any time in **Settings → Engines**.
+
+Release builds of Morph already include FFmpeg, so most people will only ever be asked about yt-dlp.
+
+---
+
 ## Run from source (for developers)
 
 You need [Node.js](https://nodejs.org) 18 or newer.
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/morph.git
-cd morph
+git clone https://github.com/khal33d-hub/ffmeg.git
+cd ffmeg
 npm install      # also downloads a bundled copy of FFmpeg
 npm start        # launch the app
 ```
@@ -98,6 +124,7 @@ Other scripts:
 |---|---|
 | `npm run dev` | Start with DevTools open |
 | `npm test` | Generate sample media and run **every tool** through FFmpeg (47 checks) |
+| `npm run test:download` | Pretend to be a fresh computer: install FFmpeg + yt-dlp into `test-output/bin`, then download test links (pass your own links as arguments) |
 | `npm run smoke` | Launch the app invisibly and save a screenshot to `test-output/` |
 | `npm run icon` | Re-render `build/icon.png` from `build/icon.svg` |
 | `npm run dist:win` | Build the Windows installer + portable `.exe` into `dist/` |
@@ -124,7 +151,8 @@ src/
 ├── main/                 ← Electron "back end" (Node.js)
 │   ├── main.js           window, settings, IPC, notifications
 │   ├── preload.js        the only bridge the UI can use (safe, sandboxed)
-│   ├── engine.js         finds FFmpeg, reads media info, runs jobs with live progress
+│   ├── engine.js         finds FFmpeg / yt-dlp, reads media info, runs jobs with live progress
+│   ├── installer.js      one-click, checksum-verified install of FFmpeg and yt-dlp
 │   ├── tools.js          ★ every tool: its options + the FFmpeg arguments it builds
 │   └── jobs.js           queue: batches, cancel, cleanup, output naming
 └── renderer/             ← the UI (plain HTML/CSS/JS, no framework)
@@ -159,8 +187,9 @@ Field types: `choice`, `slider`, `toggle`, `number`, `text`, `file`, `range` (ti
 
 - The UI runs sandboxed with `contextIsolation` on and Node.js off; it can only call the functions in `preload.js`.
 - FFmpeg is started directly (never through a shell), so file names can't inject commands.
-- The page has a strict Content-Security-Policy and can't load anything from the internet.
+- The page has a strict Content-Security-Policy: no remote scripts and no network requests. The only thing it loads from the internet is the preview thumbnail of a link you pasted.
+- Helpers Morph installs are downloaded over HTTPS from their official GitHub releases and checked against SHA-256 checksums before they are used.
 
 ## License
 
-Morph is [MIT licensed](LICENSE). FFmpeg is a separate project by the [FFmpeg developers](https://ffmpeg.org), licensed under the LGPL/GPL; release builds include an FFmpeg binary from [`ffmpeg-static`](https://github.com/eugeneware/ffmpeg-static). Morph is not affiliated with the FFmpeg project.
+Morph is [MIT licensed](LICENSE). FFmpeg is a separate project by the [FFmpeg developers](https://ffmpeg.org), licensed under the LGPL/GPL; release builds include an FFmpeg binary from [`ffmpeg-static`](https://github.com/eugeneware/ffmpeg-static). yt-dlp is a separate project ([Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE)); Morph downloads it on request and does not ship it. Morph is not affiliated with the FFmpeg or yt-dlp projects.

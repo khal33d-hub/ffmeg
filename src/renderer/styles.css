@@ -581,3 +581,35 @@ textarea.input { height: auto; min-height: 110px; padding: 12px 14px; resize: ve
 @media (max-width: 1080px) {
   .workspace { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------- Download from Link ---------- */
+.link-panel { padding: 18px 16px 4px; display: flex; flex-direction: column; gap: 14px; animation: fade-up .5s var(--ease) both; }
+.link-hero { display: flex; align-items: center; gap: 16px; }
+.link-hero h3 { margin: 0 0 3px; font-size: 18px; letter-spacing: -.015em; }
+.link-hero p { margin: 0; color: var(--text-2); font-size: 13px; }
+.dz-orb.small { width: 58px; height: 58px; border-radius: 19px; margin: 0; flex: none; }
+.dz-orb.small::before, .dz-orb.small::after { inset: -7px; border-radius: 24px; }
+.dz-orb.small .ico { width: 26px; height: 26px; }
+.link-row { display: flex; gap: 10px; align-items: stretch; }
+.link-input { flex: 1; min-height: 76px !important; height: 76px; resize: none; font-size: 13.5px; }
+.link-btns { display: flex; flex-direction: column; gap: 6px; }
+.link-btns .btn { height: 35px; justify-content: flex-start; }
+.dz-types.sites { justify-content: flex-start; flex-wrap: wrap; }
+.file-row.link .thumb { width: 64px; height: 46px; }
+.file-row.link .thumb img { object-fit: cover; }
+.muted-warn { color: #f5a524; }
+
+.install-card { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 16px; margin-bottom: 4px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--c, #8b6cff) 14%, transparent), rgba(255, 106, 154, .08));
+  border: 1px solid color-mix(in srgb, var(--c, #8b6cff) 35%, transparent); animation: slide-down .5s var(--spring); }
+.install-card.err { border-color: color-mix(in srgb, var(--err) 50%, transparent); }
+.install-card .ic-top { display: flex; gap: 12px; align-items: flex-start; }
+.install-card .job-ic { color: var(--c, #8b6cff); }
+.install-card.err .job-ic { color: var(--err); }
+.install-card b { display: block; font-size: 14px; }
+.install-card small { display: block; color: var(--text-2); font-size: 12.5px; margin-top: 2px; line-height: 1.45; }
+.install-card.err small { color: var(--err); }
+.install-card .btn { align-self: flex-start; }
+.install-card .job-bar { margin-top: 0; }
+.install-card .job-bar i { animation: bar-flow 1.6s linear infinite; }
+.set-section .install-card { margin-bottom: 12px; }

@@ -6,7 +6,7 @@
   "main": "src/main/main.js",
   "author": "Morph contributors",
   "license": "MIT",
-  "homepage": "https://github.com/YOUR-USERNAME/morph",
+  "homepage": "https://github.com/khal33d-hub/ffmeg",
   "keywords": [
     "ffmpeg",
     "video",
@@ -24,7 +24,8 @@
     "icon": "electron scripts/make-icon.js",
     "dist": "electron-builder",
     "dist:win": "electron-builder --win",
-    "dist:mac": "electron-builder --mac"
+    "dist:mac": "electron-builder --mac",
+    "test:download": "node scripts/test-download.js"
   },
   "build": {
     "appId": "io.github.morph.app",

@@ -17,10 +17,30 @@ function uniquePath(dir, base, ext, folder) {
   return make(n);
 }
 
+/** Shorten a link for display: "tiktok.com/@user/video/123…" */
+function shortLink(url) {
+  try {
+    const u = new URL(url);
+    const s = u.hostname.replace(/^www\./, '') + u.pathname;
+    return s.length > 48 ? s.slice(0, 47) + '…' : s;
+  } catch { return url.slice(0, 48); }
+}
+
+/** A download job: yt-dlp reads the link, FFmpeg finishes the file. */
+function buildLinkJob({ tool, inputs, opts, outputDir }) {
+  const url = String(inputs[0] || '').trim();
+  if (!/^https?:\/\//i.test(url)) throw new Error('That doesn’t look like a web link. It should start with https://');
+  if (!outputDir) throw new Error('No folder to save downloads in. Choose one in Settings.');
+  const o = resolveOpts(tool, opts);
+  const args = tool.ytArgs({ url, outDir: outputDir, opts: o, ffmpeg: engine.bins.ffmpeg });
+  return { link: true, tool, url, outDir: outputDir, opts: o, args, command: engine.commandString(args, 'yt-dlp') };
+}
+
 /** Work out the full FFmpeg call for one job. Used both to run and to preview. */
-async function buildJob({ toolId, inputs, opts, outputDir }) {
+async function buildJob({ toolId, inputs, opts, outputDir, downloadsDir }) {
   const tool = getTool(toolId);
   if (!tool || tool.infoOnly) throw new Error('Unknown tool');
+  if (tool.engine === 'ytdlp') return buildLinkJob({ tool, inputs, opts, outputDir: outputDir || downloadsDir });
   const infos = await Promise.all(inputs.map((p) => engine.probe(p)));
   const o = resolveOpts(tool, opts);
   const ctx = { input: inputs[0], inputs, info: infos[0], infos, opts: o };
@@ -58,7 +78,7 @@ class JobQueue {
     for (const inputs of groups) {
       const job = {
         id: nextId++, toolId, toolName: tool.name, icon: tool.icon, color: tool.color, verb: tool.verb,
-        inputs, name: path.basename(inputs[0]) + (inputs.length > 1 ? ` + ${inputs.length - 1} more` : ''),
+        inputs, name: tool.input === 'url' ? shortLink(inputs[0]) : path.basename(inputs[0]) + (inputs.length > 1 ? ` + ${inputs.length - 1} more` : ''),
         opts, status: 'queued', progress: 0, eta: null, speed: 0, output: null, error: null, detail: null,
         createdAt: Date.now(), startedAt: null, finishedAt: null, outputSize: 0,
       };
@@ -92,7 +112,8 @@ class JobQueue {
     this.emit(job);
     let ctx;
     try {
-      ctx = await buildJob({ toolId: job.toolId, inputs: job.inputs, opts: job.opts, outputDir: this.outputDir() });
+      ctx = await buildJob({ toolId: job.toolId, inputs: job.inputs, opts: job.opts, outputDir: this.outputDir(), downloadsDir: this.getSettings().downloadsDir });
+      if (ctx.link) return await this.runLink(job, ctx);
       job.output = ctx.output;
       job.folder = ctx.folder;
       job.command = engine.commandString(ctx.args);
@@ -133,6 +154,39 @@ class JobQueue {
       this.emit(job);
       this.pump();
     }
+  }
+
+  /** Run a yt-dlp download. Called from start(), which handles errors and cleanup. */
+  async runLink(job, ctx) {
+    job.command = ctx.command;
+    fs.mkdirSync(ctx.outDir, { recursive: true });
+    const before = new Set(fs.readdirSync(ctx.outDir));
+    ctx.partials = () => fs.readdirSync(ctx.outDir).filter((f) => !before.has(f) && /\.(part|ytdl|temp)$|\.part-Frag\d+|\.f\d+\.\w+$/.test(f)).map((f) => path.join(ctx.outDir, f));
+    if (job.status === 'cancelled') throw Object.assign(new Error('Cancelled'), { cancelled: true });
+    job.indeterminate = true;
+    const proc = engine.runYtdlp(ctx.args, {
+      onProgress: ({ progress, speed, eta, stage, finishing }) => {
+        job.indeterminate = false;
+        if (progress != null) job.progress = finishing ? 0.995 : Math.min(0.99, progress);
+        job.rate = speed || 0;
+        job.eta = eta;
+        job.stageLabel = finishing ? 'Finishing up…' : stage > 0 ? 'Getting the sound…' : 'Downloading…';
+        this.emit(job);
+      },
+    });
+    this.running.set(job.id, proc);
+    this.emit(job);
+    try {
+      job.output = await proc.promise;
+    } catch (e) {
+      for (const f of ctx.partials()) fs.rmSync(f, { force: true });
+      throw e;
+    }
+    job.status = 'done';
+    job.progress = 1;
+    job.eta = 0;
+    job.stageLabel = null;
+    try { job.outputSize = fs.statSync(job.output).size; } catch { job.outputSize = 0; }
   }
 
   cancel(id) {

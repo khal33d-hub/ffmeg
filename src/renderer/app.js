@@ -78,6 +78,7 @@
     tool: null,
     opts: {},
     files: [], // { id, path, name, info, thumb, error, loading }
+    links: [], // { id, url, info, loading, warn } for the Download tool
     selected: 0,
     category: 'All',
     search: '',
@@ -120,6 +121,8 @@
     showView('home', true);
     bindGlobal();
     api.onJob(onJobUpdate);
+    api.onInstall(onInstallProgress);
+    api.onEngine((e) => { state.engine = e; renderEngine(); if (currentView === 'tool') updateStart(); });
     (await api.jobs()).forEach(onJobUpdate);
     if (!engine.ok) setTimeout(openSetupModal, 500);
   }
@@ -365,9 +368,12 @@
 
   function renderFiles() {
     const t = state.tool;
+    $('#cmd-name').textContent = t.input === 'url' ? 'yt-dlp' : 'FFmpeg';
+    if (t.input === 'url') return renderLinks();
     const list = $('#file-list');
     const panel = $('#files-panel');
-    panel.querySelectorAll('.dropzone').forEach((d) => d.remove());
+    panel.querySelectorAll('.dropzone, .link-panel').forEach((d) => d.remove());
+    list.classList.remove('only');
 
     if (!state.files.length) {
       stopMedia();
@@ -441,6 +447,147 @@
     if (info.kind === 'audio' && info.audio) bits.push(info.audio.codec.toUpperCase());
     bits.push(fmtBytes(info.size));
     return bits.join(' · ');
+  }
+
+  /* ---------------- links (Download from Link tool) ---------------- */
+  const isUrlTool = () => !!(state.tool && state.tool.input === 'url');
+  let linkSeq = 1;
+  const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
+
+  function extractLinks(text) {
+    return [...new Set((String(text || '').match(/https?:\/\/[^\s"'<>]+/gi) || []).map((u) => u.replace(/[),.;!]+$/, '')))];
+  }
+
+  function addLinks(text, quiet) {
+    const urls = extractLinks(text).filter((u) => !state.links.some((l) => l.url === u));
+    if (!urls.length) {
+      if (!quiet && String(text || '').trim() && !extractLinks(text).length) toast('That doesn’t look like a link. It should start with https://', 'alert', 'err');
+      return 0;
+    }
+    const added = urls.map((url) => ({ id: linkSeq++, url, info: null, loading: !!(state.engine.ytdlp && state.engine.ytdlp.ok) }));
+    state.links.push(...added);
+    if (currentView === 'tool' && isUrlTool()) renderFiles();
+    added.filter((l) => l.loading).forEach(async (l) => {
+      const r = await api.linkInfo(l.url);
+      if (r.ok) l.info = r; else l.warn = 'Couldn’t preview this link, but Morph will still try to download it.';
+      l.loading = false;
+      if (currentView === 'tool' && isUrlTool()) renderFiles();
+    });
+    return urls.length;
+  }
+
+  function renderLinks() {
+    const panel = $('#files-panel');
+    const list = $('#file-list');
+    stopMedia();
+    previewFor = null;
+    $('#preview').className = 'preview';
+    panel.querySelectorAll('.dropzone, .link-panel').forEach((d) => d.remove());
+    const y = state.engine.ytdlp || {};
+    const input = h('textarea', { class: 'input link-input', rows: 2, spellcheck: 'false', placeholder: 'Paste a link here — e.g. https://www.tiktok.com/@user/video/…' });
+    const add = () => { if (addLinks(input.value)) input.value = ''; };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); add(); } });
+    input.addEventListener('paste', () => setTimeout(() => { if (addLinks(input.value, true)) input.value = ''; }, 0));
+    const sites = ['TikTok', 'X / Twitter', 'Instagram', 'Facebook', 'YouTube', 'Reddit', 'Vimeo', '+1,000 more'];
+    const head = h('div', { class: 'link-panel' },
+      !y.ok ? installCard('ytdlp') : null,
+      h('div', { class: 'link-hero' },
+        h('div', { class: 'dz-orb small' }, icon('link')),
+        h('div', {}, h('h3', {}, 'Paste a link'), h('p', {}, 'In the app or website tap Share → Copy link, then paste it here. Add as many as you like.'))),
+      h('div', { class: 'link-row' }, input,
+        h('div', { class: 'link-btns' },
+          h('button', { class: 'btn', title: 'Paste from clipboard', onclick: async () => {
+            try { const t = await navigator.clipboard.readText(); if (!addLinks(t)) input.focus(); } catch { input.focus(); }
+          } }, icon('clipboard'), 'Paste'),
+          h('button', { class: 'btn accent', onclick: add }, icon('plus'), 'Add'))),
+      h('div', { class: 'dz-types sites' }, sites.map((s) => h('span', { class: 'tag' }, s))));
+    panel.insertBefore(head, list);
+    list.classList.add('only');
+    list.replaceChildren(...state.links.map(linkRow));
+    updateStart();
+    schedulePreview();
+  }
+
+  function linkRow(l) {
+    const i = l.info;
+    let sub;
+    if (l.loading) sub = h('span', { class: 'skeleton', style: { display: 'inline-block', width: '160px', height: '10px' } });
+    else if (i) sub = [i.uploader, i.site, i.duration ? fmtDur(i.duration) : ''].filter(Boolean).join(' · ') || hostOf(l.url);
+    else sub = l.warn ? h('span', { class: 'muted-warn' }, l.warn) : hostOf(l.url);
+    const thumb = i && i.thumbnail
+      ? h('img', { src: i.thumbnail, referrerpolicy: 'no-referrer', onerror: (e) => e.target.replaceWith(icon('globe')) })
+      : icon('globe');
+    return h('div', { class: 'file-row link', dataset: { id: l.id } },
+      h('div', { class: 'thumb' }, thumb),
+      h('div', { class: 'meta' }, h('div', { class: 'nm', title: l.url }, (i && i.title) || hostOf(l.url)), h('div', { class: 'sub' }, sub)),
+      h('button', { class: 'icon-btn small rm', title: 'Remove', onclick: () => { state.links = state.links.filter((x) => x !== l); renderFiles(); } }, icon('x')));
+  }
+
+  /* ---------------- one-click installers (FFmpeg / yt-dlp) ---------------- */
+  const INSTALL_TEXT = {
+    ytdlp: {
+      title: 'One-time setup: get yt-dlp',
+      body: 'Morph uses yt-dlp, a free open-source helper, to read links from TikTok, X, Instagram and more. About 18 MB from its official GitHub page, checked for safety before use.',
+      btn: 'Install yt-dlp',
+    },
+    ffmpeg: {
+      title: 'Install FFmpeg automatically',
+      body: 'Downloads FFmpeg (about 70 MB) from the official ffmpeg-static builds, checks it for safety and sets it up just for Morph. No admin rights needed.',
+      btn: 'Install FFmpeg',
+    },
+  };
+  const installState = {};
+
+  function installCard(what, onDone) {
+    const card = h('div', { class: 'install-card', dataset: { install: what } });
+    card.paint = () => {
+      // The Download tool needs FFmpeg too, so one click gets both when both are missing.
+      const both = what === 'ytdlp' && !state.engine.ok;
+      const t = both ? { ...INSTALL_TEXT.ytdlp, title: 'One-time setup: get yt-dlp and FFmpeg', body: 'Morph uses two free, open-source helpers: yt-dlp reads links from TikTok, X, Instagram and more, and FFmpeg builds the final file. About 90 MB in total from their official GitHub pages, checked for safety before use.', btn: 'Install both' } : INSTALL_TEXT[what];
+      const s = installState[what] || {};
+      const pct = s.total ? Math.round((s.received / s.total) * 100) : null;
+      const msg = s.error ? s.error : s.busy ? `${s.stage || 'Starting…'}${pct != null && s.total ? ` ${pct}%` : ''}` : t.body;
+      card.classList.toggle('err', !!s.error);
+      card.replaceChildren(
+        h('div', { class: 'ic-top' }, h('div', { class: 'job-ic' }, icon(s.busy ? 'download' : s.error ? 'alert' : 'zap')), h('div', {}, h('b', {}, t.title), h('small', {}, msg))),
+        s.busy
+          ? h('div', { class: 'job-bar' }, h('i', { style: { width: `${pct != null ? Math.max(3, pct) : 15}%` } }))
+          : h('button', { class: 'btn accent', onclick: () => runInstall(what, onDone) }, icon('download'), s.error ? 'Try again' : t.btn));
+    };
+    card.paint();
+    return card;
+  }
+
+  async function runInstall(what, onDone) {
+    installState[what] = { busy: true, stage: 'Starting…' };
+    repaintInstall(what);
+    let r = await api.install(what);
+    if (r.ok && what === 'ytdlp' && !r.engine.ok) {
+      // Also fetch FFmpeg, showing its progress on the same card.
+      const off = api.onInstall((p) => { if (p.what === 'ffmpeg' && !p.error) { Object.assign(installState.ytdlp, p, { busy: true }); repaintInstall('ytdlp'); } });
+      const f = await api.install('ffmpeg');
+      off();
+      r = f.ok ? { ...f, engine: f.engine } : f;
+    }
+    installState[what] = { busy: false, error: r.ok ? null : r.error };
+    state.engine = r.engine;
+    renderEngine();
+    repaintInstall(what);
+    if (r.ok) {
+      toast(what === 'ytdlp' ? 'All set — paste a link!' : `FFmpeg ${r.engine.version} is ready`, 'check', 'ok');
+      confetti();
+      onDone && onDone();
+      if (currentView === 'tool') { renderFiles(); updateStart(); }
+    }
+    return r;
+  }
+  const repaintInstall = (what) => document.querySelectorAll(`.install-card[data-install="${what}"]`).forEach((c) => c.paint && c.paint());
+
+  function onInstallProgress(p) {
+    if (p.error) return;
+    const s = installState[p.what] || (installState[p.what] = {});
+    Object.assign(s, p, { busy: !p.done });
+    repaintInstall(p.what);
   }
 
   /* ---------------- preview ---------------- */
@@ -854,6 +1001,7 @@
   /* ---------------- command preview + start button ---------------- */
   function inputsForRun() {
     const t = state.tool;
+    if (isUrlTool()) return state.links.map((l) => l.url);
     const good = state.files.filter((f) => accepted(f) && !f.error);
     if (t.multi === 'join') return good.map((f) => f.path);
     return good.map((f) => f.path);
@@ -865,8 +1013,8 @@
     if (!t || t.infoOnly) return;
     const pre = $('#cmd-text');
     const f = currentFile();
-    const inputs = t.multi === 'join' ? inputsForRun() : f && accepted(f) ? [f.path] : [];
-    if (!inputs.length) { pre.textContent = 'Add a file to see the command.'; return; }
+    const inputs = isUrlTool() ? inputsForRun().slice(0, 1) : t.multi === 'join' ? inputsForRun() : f && accepted(f) ? [f.path] : [];
+    if (!inputs.length) { pre.textContent = isUrlTool() ? 'Add a link to see the command.' : 'Add a file to see the command.'; return; }
     const r = await api.preview(t.id, inputs, state.opts);
     pre.textContent = r.ok ? r.command : `⚠ ${r.error}`;
   }, 220);
@@ -880,6 +1028,15 @@
     if (!t || t.infoOnly) return;
     const btn = $('#start-btn');
     const n = inputsForRun().length;
+    if (isUrlTool()) {
+      const y = state.engine.ytdlp && state.engine.ytdlp.ok;
+      const ok = !!(y && state.engine.ok && n);
+      const label = !y ? (state.engine.ok ? 'Install yt-dlp first' : 'Install the helpers first') : !state.engine.ok ? 'Set up FFmpeg first' : !n ? 'Paste a link to start'
+        : `Download ${n} ${state.opts.what === 'audio' ? 'sound' : 'video'}${n > 1 ? 's' : ''}`;
+      btn.disabled = !ok;
+      $('#start-label').replaceChildren(ok ? icon('download') : '', ok ? ' ' : '', label);
+      return;
+    }
     const loading = state.files.some((f) => f.loading);
     const req = missingRequired();
     let label;
@@ -914,9 +1071,9 @@
   function renderDest() {
     const s = state.settings;
     const custom = s.outputMode === 'custom' && s.outputDir;
-    $('#dest-text').textContent = custom ? `Saving to ${s.outputDir}` : 'Saving next to the original file';
+    $('#dest-text').textContent = custom ? `Saving to ${s.outputDir}` : isUrlTool() ? 'Saving to your Downloads folder' : 'Saving next to the original file';
     $('#dest-text').title = custom ? s.outputDir : '';
-    $('#dest-change').textContent = custom ? 'Use original folder' : 'Choose folder';
+    $('#dest-change').textContent = custom ? (isUrlTool() ? 'Use Downloads' : 'Use original folder') : 'Choose folder';
   }
   async function changeDest() {
     if (state.settings.outputMode === 'custom' && state.settings.outputDir) {
@@ -1002,11 +1159,12 @@
       const after = [...list.children].find((c) => Number(c.dataset.id) < job.id);
       after ? list.insertBefore(el, after) : list.append(el);
     }
-    const indeterminate = job.status === 'running' && (!job.progress || job.progress < 0.001) && !job.speed;
+    const indeterminate = job.status === 'running' && (job.indeterminate || ((!job.progress || job.progress < 0.001) && !job.speed && !job.rate));
     el.className = `job ${job.status}${indeterminate ? ' indeterminate' : ''}`;
     const pct = Math.round((job.progress || 0) * 100);
     let status;
     if (job.status === 'queued') status = 'Waiting in line…';
+    else if (job.status === 'running' && job.toolId === 'download') status = [job.stageLabel || 'Connecting…', job.indeterminate ? '' : `${pct}%`, job.rate ? `${fmtBytes(job.rate)}/s` : '', fmtEta(job.eta)].filter(Boolean).join(' · ');
     else if (job.status === 'running') status = [`${pct}%`, fmtEta(job.eta), job.speed ? `${job.speed.toFixed(1)}× speed` : ''].filter(Boolean).join(' · ');
     else if (job.status === 'done') status = `Done · ${fmtBytes(job.outputSize)} · took ${fmtDur((job.finishedAt - job.startedAt) / 1000) || '0:01'}`;
     else if (job.status === 'error') status = 'Didn’t work';
@@ -1036,15 +1194,16 @@
         det);
     }
     // Only rebuild when something visible changed (keeps animations smooth).
-    const sig = `${job.status}|${pct}|${Math.round(job.eta || 0)}|${(job.speed || 0).toFixed(1)}`;
+    const sig = `${job.status}|${pct}|${Math.round(job.eta || 0)}|${(job.speed || 0).toFixed(1)}|${job.stageLabel || ''}|${Math.round((job.rate || 0) / 50000)}|${indeterminate}`;
     if (el.dataset.sig === sig) return;
     const barBefore = el.querySelector('.job-bar i');
     el.dataset.sig = sig;
-    if (barBefore && job.status === 'running') {
+    if (barBefore && job.status === 'running' && !indeterminate && !el.classList.contains('was-indet')) {
       barBefore.style.width = `${Math.max(2, pct)}%`;
       el.querySelector('.job-t small').textContent = `${job.toolName} · ${status}`;
       return;
     }
+    el.classList.toggle('was-indet', indeterminate);
     el.replaceChildren(...parts);
   }
 
@@ -1080,7 +1239,20 @@
       const el = h('div', { class: 'mini-switch' + (state.settings[key] ? ' on' : ''), onclick: async () => { el.classList.toggle('on'); await setSetting({ [key]: el.classList.contains('on') }); } }, h('span', { class: 'switch' }));
       return el;
     };
-    const engineInfo = h('small', {}, eng.ok ? `${eng.source === 'bundled' ? 'Built-in' : eng.source === 'custom' ? 'Your chosen' : 'Installed'} FFmpeg ${eng.version}\n` : 'Not found', h('br'), eng.ffmpeg || '');
+    const SRC = { bundled: 'Built into Morph', custom: 'Your chosen copy', system: 'Installed on this computer', downloaded: 'Installed by Morph' };
+    const engineInfo = h('small', {}, eng.ok ? `${SRC[eng.source] || ''} · version ${eng.version}` : 'Needed for every tool', h('br'), eng.ffmpeg || '');
+    const ytdlpRow = () => {
+      const y = eng.ytdlp || {};
+      if (!y.ok) return installCard('ytdlp', () => { topModal().close(); setTimeout(openSettings, 260); });
+      const btn = h('button', { class: 'btn sm', onclick: async () => {
+        btn.disabled = true; btn.textContent = 'Updating…';
+        const r = await runInstall('ytdlp');
+        if (!r.ok) toast(r.error, 'alert', 'err');
+        topModal().close(); setTimeout(openSettings, 260);
+      } }, y.source === 'downloaded' ? 'Update' : 'Use Morph’s copy');
+      return h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'yt-dlp — ready ✓'),
+        h('small', {}, `${SRC[y.source] || ''} · version ${y.version}${y.source === 'downloaded' ? ' · updates itself' : ''}`, h('br'), y.path || '')), btn);
+    };
     const content = h('div', {},
       h('div', { class: 'modal-head' }, h('div', {}, h('h2', {}, 'Settings'), h('p', { class: 'lead' }, 'Make Morph feel like yours.')),
         h('button', { class: 'icon-btn', onclick: () => topModal().close() }, icon('x'))),
@@ -1093,11 +1265,13 @@
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Show the file when it’s done'), h('small', {}, 'Opens the folder automatically')), sw('openWhenDone')),
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Notify me when done'), h('small', {}, 'A system notification if Morph is in the background')), sw('notify')),
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Jobs at the same time'), h('small', {}, 'More is faster on powerful computers')), seg('concurrency', [[1, '1'], [2, '2'], [3, '3']]))),
-      h('div', { class: 'set-section' }, h('h4', {}, 'FFmpeg engine'),
-        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, eng.ok ? 'Ready ✓' : 'Not found'), engineInfo),
+      h('div', { class: 'set-section' }, h('h4', {}, 'Engines'),
+        !eng.ok ? installCard('ffmpeg', () => { topModal().close(); setTimeout(openSettings, 260); }) : null,
+        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, eng.ok ? 'FFmpeg — ready ✓' : 'FFmpeg — not found'), engineInfo),
           h('div', { style: { display: 'flex', gap: '6px' } },
             h('button', { class: 'btn sm', onclick: async () => { state.engine = await api.chooseFfmpeg(); renderEngine(); topModal().close(); setTimeout(openSettings, 260); } }, 'Choose…'),
-            state.settings.ffmpegPath ? h('button', { class: 'btn sm', onclick: async () => { state.engine = await api.resetFfmpeg(); renderEngine(); topModal().close(); setTimeout(openSettings, 260); } }, 'Automatic') : null))),
+            state.settings.ffmpegPath ? h('button', { class: 'btn sm', onclick: async () => { state.engine = await api.resetFfmpeg(); renderEngine(); topModal().close(); setTimeout(openSettings, 260); } }, 'Automatic') : null)),
+        ytdlpRow()),
       h('div', { class: 'set-section' }, h('h4', {}, 'About'),
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, `Morph ${state.settings.appVersion || ''}`), h('small', {}, 'Free & open source. Made with FFmpeg, Electron and ', icon('heart')))),
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('small', {}, 'Tip: press / to search tools, Esc to go back, Space to play the preview.')))));
@@ -1108,8 +1282,10 @@
     const isMac = api.platform === 'darwin';
     const cmd = isMac ? 'brew install ffmpeg' : api.platform === 'win32' ? 'winget install Gyan.FFmpeg' : 'sudo apt install ffmpeg';
     const content = h('div', {},
-      h('div', { class: 'modal-head' }, h('div', {}, h('h2', {}, 'Let’s set up FFmpeg'), h('p', { class: 'lead' }, 'Morph uses FFmpeg — free software that does the actual video work. We couldn’t find it on this computer.')),
+      h('div', { class: 'modal-head' }, h('div', {}, h('h2', {}, 'Let’s set up FFmpeg'), h('p', { class: 'lead' }, 'Morph uses FFmpeg — free software that does the actual video work. It isn’t on this computer yet, but one click fixes that.')),
         h('button', { class: 'icon-btn', onclick: () => topModal().close() }, icon('x'))),
+      installCard('ffmpeg', () => { const m = topModal(); if (m) m.close(); updateStart(); }),
+      h('p', { class: 'lead', style: { margin: '18px 0 8px' } }, 'Or install it yourself:'),
       h('ol', { class: 'steps' },
         h('li', {}, h('b', {}, 'Easiest: '), `open ${isMac ? 'Terminal' : 'PowerShell'} and paste this:`,
           h('div', { class: 'code-line' }, h('span', {}, cmd), h('button', { class: 'icon-btn small', onclick: () => { navigator.clipboard.writeText(cmd); toast('Copied', 'copy'); } }, icon('copy')))),
@@ -1206,10 +1382,17 @@
       $('#drop-hint').textContent = currentView === 'tool' ? `Add to ${state.tool.name}` : 'Videos, audio and images are all welcome';
       overlay.classList.add('show');
     });
-    window.addEventListener('dragover', (e) => { if (isFiles(e)) e.preventDefault(); });
+    window.addEventListener('dragover', (e) => { if (isFiles(e) || (currentView === 'tool' && isUrlTool())) e.preventDefault(); });
     window.addEventListener('dragleave', (e) => { if (!isFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) overlay.classList.remove('show'); });
     window.addEventListener('drop', (e) => {
-      if (!isFiles(e)) return;
+      if (!isFiles(e)) {
+        // A link dragged from a browser onto the Download tool.
+        if (currentView === 'tool' && isUrlTool()) {
+          e.preventDefault();
+          addLinks(e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain'));
+        }
+        return;
+      }
       e.preventDefault();
       depth = 0;
       overlay.classList.remove('show');
@@ -1218,6 +1401,16 @@
       if (currentView === 'tool' && state.tool.multi === 'none') state.files = [];
       addFiles(paths);
       if (currentView === 'home') toast(`${paths.length} file${paths.length > 1 ? 's' : ''} added — pick a tool`, 'sparkles');
+    });
+
+    // Paste a link anywhere: on the home screen it opens the Download tool.
+    window.addEventListener('paste', (e) => {
+      if (/INPUT|TEXTAREA/.test(document.activeElement.tagName) || topModal()) return;
+      const text = e.clipboardData && e.clipboardData.getData('text');
+      if (!extractLinks(text).length) return;
+      e.preventDefault();
+      if (!(currentView === 'tool' && isUrlTool())) openTool('download');
+      addLinks(text);
     });
 
     // Keyboard
@@ -1238,7 +1431,7 @@
   }
 
   // Exposed for the automated screenshot check (npm run smoke).
-  window.__morph = { openTool, addFiles, openDrawer, openSettings, state };
+  window.__morph = { openTool, addFiles, addLinks, openDrawer, openSettings, openSetupModal, state };
 
   init().catch((e) => {
     console.error(e);
