@@ -360,9 +360,10 @@ function friendlyError(stderr) {
  * Run FFmpeg. Returns { promise, cancel }.
  * onProgress({ progress 0..1, time, speed })
  */
-function run(args, { duration = 0, cwd, onProgress } = {}) {
+function run(args, { duration = 0, cwd, onProgress, report = false } = {}) {
   if (!bins.ffmpeg) throw new Error('FFmpeg is not available');
-  const full = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y', '-nostats', '-progress', 'pipe:1', ...args];
+  // report: keep the effects' own messages (measurements) instead of errors only.
+  const full = ['-hide_banner', '-nostdin', '-loglevel', report ? 'info' : 'error', '-y', '-nostats', '-progress', 'pipe:1', ...args];
   const child = spawn(bins.ffmpeg, full, { cwd, windowsHide: true });
   let stderr = '';
   let buf = '';
@@ -391,14 +392,15 @@ function run(args, { duration = 0, cwd, onProgress } = {}) {
   });
   child.stderr.on('data', (d) => {
     stderr += d.toString();
-    if (stderr.length > 20000) stderr = stderr.slice(-20000);
+    if (stderr.length > 20000 && !report) stderr = stderr.slice(-20000);
+    if (stderr.length > 400000) stderr = stderr.slice(-400000);
   });
 
   const promise = new Promise((resolve, reject) => {
     child.on('error', (e) => reject(Object.assign(new Error('Could not start FFmpeg: ' + e.message), { detail: e.message })));
     child.on('close', (code) => {
       if (cancelled) return reject(Object.assign(new Error('Cancelled'), { cancelled: true }));
-      if (code === 0) return resolve();
+      if (code === 0) return resolve(report ? stderr : undefined);
       const err = new Error(friendlyError(stderr));
       err.detail = stderr.trim() || `FFmpeg exited with code ${code}`;
       reject(err);

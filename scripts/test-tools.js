@@ -77,6 +77,22 @@ const CASES = [
   ['watermark', 'clip.mp4', { logo: S('logo.png'), position: 'tr', size: 20, opacity: 70 }],
   ['watermark', 'photo.jpg', { logo: S('logo.png'), position: 'center' }],
   ['custom', 'clip.mp4', { args: '-i {input} -vf "hue=s=0" -c:a copy {output}', ext: 'mp4' }],
+  ['audio-effects', 'tone.mp3', { fadeIn: true, fadeInLen: 2, fadeOut: true, fadeOutLen: 2, bass: 6 }],
+  ['audio-effects', 'tone.mp3', { pitch: -5, echo: 'hall', treble: -3 }],
+  ['audio-effects', 'clip.mp4', { pitch: 4, silence: true, fadeOut: true }],
+  ['lab', 'tone.mp3', { chain: [{ name: 'afade', params: { type: 'in', duration: 2 } }, { name: 'stereowiden' }, { name: 'aecho', params: { in_gain: 0.7, delays: '500|900', decays: '0.5|0.3' } }] }],
+  ['lab', 'clip.mp4', { chain: [{ name: 'eq', params: { saturation: 1.4 } }, { name: 'vignette', from: 1, to: 4 }, { name: 'colortemperature', params: { temperature: 5200 } }] }],
+  ['lab', 'clip.mp4', { chain: [{ name: 'volume', params: { volume: '6dB' } }, { name: 'aecho', on: false }] }],
+  ['lab', 'photo.jpg', { chain: [{ name: 'drawtext', params: { text: "It's 100%: [done], ok", fontsize: 60, fontcolor: 'white' } }, { name: 'gblur', params: { sigma: 2 } }] }],
+  ['lab', 'tone.mp3', { chain: [{ name: 'showwaves', params: { s: '640x240' } }] }],
+  ['lab', 'tone.mp3', { chain: [{ name: 'showwavespic', params: { s: '640x240' } }] }],
+  ['lab', ['clip.mp4', 'portrait-silent.mp4'], { join: true, chain: [{ name: 'scale', params: { w: 640, h: 360 } }, { name: 'overlay', params: { x: 20, y: 20 } }] }],
+  ['lab', ['clip.mp4', 'clip.mp4'], { join: true, chain: [{ name: 'hstack' }] }],
+  // The second file is made by the 'convert' test above, so it is in results/.
+  ['lab', ['tone.mp3', 'results/clip-converted.mp3'], { join: true, chain: [{ name: 'amix' }] }],
+  ['lab', [], { generate: true, length: 3, chain: [{ name: 'sine', params: { frequency: 880 } }, { name: 'afade', params: { type: 'out', start_time: 2, duration: 1 } }] }],
+  ['lab', [], { generate: true, length: 2, chain: [{ name: 'testsrc2', params: { size: '640x360' } }, { name: 'hue', params: { s: 0 } }] }],
+  ['lab', 'tone.mp3', { chain: [{ name: 'volumedetect' }] }],
 ];
 
 (async () => {
@@ -90,7 +106,7 @@ const CASES = [
 
   let pass = 0, fail = 0;
   for (const [toolId, files, opts] of CASES) {
-    const inputs = (Array.isArray(files) ? files : [files]).map(S);
+    const inputs = (Array.isArray(files) ? files : [files]).map((f) => (f.startsWith('results/') ? path.join(OUT, f) : S(f)));
     const label = `${toolId.padEnd(14)} ${JSON.stringify(opts).replace(/"[^"]*samples[^"]*"/g, '"…"').slice(0, 70)}`;
     const t0 = Date.now();
     try {

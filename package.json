@@ -1,7 +1,7 @@
 {
   "name": "morph-ffmpeg",
   "productName": "Morph",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "A desktop app for FFmpeg. Convert, compress, trim and edit video, audio and images without the command line.",
   "main": "src/main/main.js",
   "author": "Morph contributors",

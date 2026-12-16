@@ -125,6 +125,8 @@
     api.onEngine((e) => { state.engine = e; renderEngine(); if (currentView === 'tool') updateStart(); });
     (await api.jobs()).forEach(onJobUpdate);
     if (!engine.ok) setTimeout(openSetupModal, 500);
+    // Read the Lab's effect list in the background so home search can find effects.
+    loadCatalog().then(() => { if (state.search) renderHome(); });
   }
 
   /* ---------------- theme ---------------- */
@@ -159,6 +161,7 @@
     // Quiet when all is well; only speaks up (red) when something needs setting up.
     pill.classList.toggle('bad', !e.ok);
     pill.replaceChildren(h('span', { class: 'dot' }), e.ok ? 'Ready' : 'Setup needed');
+    if (lab.engineKey !== e.ffmpeg) { lab.engineKey = e.ffmpeg; lab.catalog = null; lab.byName = null; lab.help = {}; }
     pill.title = e.ok ? `Everything's ready. Using FFmpeg ${e.version || ''}\n${e.ffmpeg}` : 'Morph needs FFmpeg to work. Click to set it up.';
   }
 
@@ -199,7 +202,9 @@
   }
 
   function renderCategories() {
-    const cats = ['All', ...new Set(state.tools.map((t) => t.category))];
+    // Fixed order for the tab bar; any new category a tool introduces is added at the end.
+    const ORDER = ['All', 'Essentials', 'Audio', 'Video', 'Edit', 'Create', 'Pro'];
+    const cats = [...new Set([...ORDER, ...state.tools.map((t) => t.category)])].filter((c) => c === 'All' || state.tools.some((t) => t.category === c));
     $('#categories').replaceChildren(...cats.map((c) => h('button', {
       class: 'chip' + (c === state.category ? ' active' : ''),
       onclick: () => { state.category = c; renderCategories(); renderHome(); },
@@ -221,10 +226,12 @@
     const q = state.search.trim().toLowerCase();
     const kinds = readyKinds();
     const list = state.tools.filter((t) => {
-      if (state.category !== 'All' && t.category !== state.category) return false;
+      if (state.category !== 'All' && t.category !== state.category && !(t.also || []).includes(state.category)) return false;
       if (!q) return true;
       const hay = `${t.name} ${t.tagline} ${t.description} ${(t.keywords || []).join(' ')}`.toLowerCase();
-      return q.split(/\s+/).every((w) => hay.includes(w));
+      if (q.split(/\s+/).every((w) => hay.includes(w))) return true;
+      // The Lab also shows up when the words match one of its effects.
+      return t.lab && labSearch(q).length > 0;
     });
     const grid = $('#tool-grid');
     // Category captions only help while searching (otherwise the chips above say it).
@@ -240,7 +247,7 @@
       const card = h('button', {
         class: 'tool-card' + (suggested ? ' suggested' : '') + (kinds.size && !fits ? ' dim' : ''),
         style: { '--c': t.color, '--i': i },
-        onclick: () => openTool(t.id),
+        onclick: () => (t.lab && q && labSearch(q).length ? openLab({ q: state.search.trim() }) : openTool(t.id)),
         onmousemove: (e) => {
           const r = card.getBoundingClientRect();
           card.style.setProperty('--mx', `${e.clientX - r.left}px`);
@@ -250,10 +257,34 @@
       h('div', { class: 'tool-ic' }, icon(t.icon)),
       icon('arrow', 'go'),
       h('h3', {}, t.name),
-      h('p', {}, t.tagline),
+      h('p', {}, t.lab && q ? labTagline(q) || t.tagline : t.tagline),
       h('div', { class: 'cat' }, t.category));
       return card;
     }));
+  }
+
+  function labTagline(q) {
+    const hits = labSearch(q);
+    if (!hits.length) return '';
+    const names = hits.slice(0, 2).map((x) => x.label);
+    return hits.length > 2 ? `${names.join(', ')} and ${hits.length - 2} more effects` : `${names.join(' and ')}`;
+  }
+
+  /** “Need something else?” link from a task tool to the Lab. */
+  function renderMoreLab(tool) {
+    let el = $('#more-lab');
+    if (!el) {
+      el = h('button', { id: 'more-lab', class: 'more-lab' });
+      $('#options-footer').prepend(el);
+    }
+    el.hidden = !tool.more;
+    if (!tool.more) return;
+    const n = lab.catalog ? (lab.catalog.tabs.find((x) => x.id === tool.more) || { count: 0 }).count : 0;
+    el.onclick = () => openLab({ tab: tool.more });
+    el.replaceChildren(h('span', { class: 'ml-ic' }, icon('flask')),
+      h('span', { class: 'ml-t' }, h('b', {}, 'Need something else?'), h('small', {}, n ? `${n} more ${tool.more} effects in the Effects Lab` : `Every ${tool.more} effect is in the Effects Lab`)),
+      icon('arrow', 'ml-go'));
+    if (!lab.catalog) loadCatalog().then((c) => { if (c && state.tool === tool) renderMoreLab(tool); });
   }
 
   function renderReadyBar() {
@@ -277,7 +308,9 @@
     if (!tool) return;
     state.tool = tool;
     state.opts = {};
-    for (const f of tool.fields) if (f.default !== undefined) state.opts[f.id] = f.default;
+    for (const f of tool.fields) if (f.default !== undefined) state.opts[f.id] = f.default && typeof f.default === 'object' ? JSON.parse(JSON.stringify(f.default)) : f.default;
+    // The Lab keeps your stack of effects while Morph is open.
+    if (tool.lab) state.opts.chain = lab.chain;
     state.selected = 0;
     const view = $('#view-tool');
     view.style.setProperty('--c', tool.color);
@@ -290,9 +323,12 @@
     $('#options-footer').hidden = !!tool.infoOnly;
     // Start each tool with the command hidden: it is for curious users, not the default view.
     $('#cmd-box').open = false;
+    view.classList.toggle('lab', !!tool.lab);
+    renderMoreLab(tool);
     if (tool.multi !== 'join' && tool.multi !== 'batch' && state.files.length > 1) state.selected = 0;
     renderFiles();
     renderOptions();
+    if (tool.lab) renderLabLib();
     renderDest();
     showView('tool');
   }
@@ -384,6 +420,7 @@
     const t = state.tool;
     $('#cmd-name').textContent = t.input === 'url' ? 'yt-dlp' : 'FFmpeg';
     if (t.input === 'url') return renderLinks();
+    if (t.lab) { renderLabFiles(); schedulePreview(); return; }
     const list = $('#file-list');
     const panel = $('#files-panel');
     panel.querySelectorAll('.dropzone, .link-panel').forEach((d) => d.remove());
@@ -731,12 +768,13 @@
     const box = $('#options');
     box.style.setProperty('--c', t.color);
     if (t.infoOnly) { renderInfo(box); return; }
+    if (t.lab) { renderLabRight(); schedulePreview(); return; }
     initDefaultsForFile();
     const basic = [], adv = [];
     t.fields.forEach((f) => (f.advanced ? adv : basic).push(f));
-    const nodes = basic.map((f, i) => fieldEl(f, i));
+    const nodes = basic.map((f, i) => fieldEl(f, i)).filter(Boolean);
     if (adv.length) {
-      const body = h('div', { class: 'adv-body' + (state.advOpen ? ' open' : '') }, h('div', {}, adv.map((f, i) => fieldEl(f, i))));
+      const body = h('div', { class: 'adv-body' + (state.advOpen ? ' open' : '') }, h('div', {}, adv.map((f, i) => fieldEl(f, i)).filter(Boolean)));
       const toggle = h('button', { class: 'adv-toggle' + (state.advOpen ? ' open' : ''), onclick: () => {
         state.advOpen = !state.advOpen;
         toggle.classList.toggle('open', state.advOpen);
@@ -765,6 +803,8 @@
   }
 
   function fieldEl(f, i) {
+    if (f.type === 'hidden') return null;
+    if (f.type === 'heading') return h('div', { class: 'field field-heading', dataset: { field: f.id }, style: { '--i': i } }, f.label);
     const wrap = h('div', { class: 'field', dataset: { field: f.id }, style: { '--i': i } });
     const label = h('div', { class: 'field-label' }, f.label);
     const builders = { choice: choiceField, slider: sliderField, toggle: toggleField, number: numberField, text: textField, file: fileField, range: rangeField, time: timeField, recipes: recipesField };
@@ -1037,6 +1077,7 @@
   function inputsForRun() {
     const t = state.tool;
     if (isUrlTool()) return state.links.map((l) => l.url);
+    if (t.lab && state.opts.generate) return [];
     const good = state.files.filter((f) => accepted(f) && !f.error);
     if (t.multi === 'join') return good.map((f) => f.path);
     return good.map((f) => f.path);
@@ -1048,6 +1089,14 @@
     if (!t || t.infoOnly) return;
     const pre = $('#cmd-text');
     const f = currentFile();
+    if (t.lab) {
+      if (!activeSteps().length) { pre.textContent = 'Pick an effect to see the command.'; return; }
+      const li = labInputs();
+      if (!li.length && !state.opts.generate) { pre.textContent = 'Add a file to see the command.'; return; }
+      const r = await api.preview(t.id, li, JSON.parse(JSON.stringify(state.opts)));
+      pre.textContent = r.ok ? r.command : `⚠ ${r.error}`;
+      return;
+    }
     const inputs = isUrlTool() ? inputsForRun().slice(0, 1) : t.multi === 'join' ? inputsForRun() : f && accepted(f) ? [f.path] : [];
     if (!inputs.length) { pre.textContent = isUrlTool() ? 'Add a link to see the command.' : 'Add a file to see the command.'; return; }
     const r = await api.preview(t.id, inputs, state.opts);
@@ -1073,6 +1122,7 @@
       $('#start-label').replaceChildren(ok ? icon('download') : '', ok ? ' ' : '', label);
       return;
     }
+    if (t.lab) return updateLabStart(btn, n);
     const loading = state.files.some((f) => f.loading);
     const req = missingRequired();
     let label;
@@ -1083,6 +1133,22 @@
     else if (t.multi === 'join' && n < 2) label = 'Add at least 2 files to join';
     else if (req) label = `Choose a ${req.label.toLowerCase()} first`;
     else { ok = true; label = t.multi === 'join' ? `Join ${n} files` : `${t.verb} ${n} file${n > 1 ? 's' : ''}`; }
+    btn.disabled = !ok || !state.engine.ok;
+    $('#start-label').replaceChildren(ok ? icon('zap') : '', ok ? ' ' : '', state.engine.ok ? label : 'Set up FFmpeg first');
+  }
+
+  function updateLabStart(btn, n) {
+    const k = activeSteps().length;
+    const fx = `${k} effect${k > 1 ? 's' : ''}`;
+    let label;
+    let ok = false;
+    if (!k) label = chain().length ? 'Turn on at least one effect' : 'Pick an effect from the list';
+    else if (state.opts.generate) { ok = true; label = 'Create the new file'; }
+    else if (!state.files.length) label = 'Add a file to start';
+    else if (state.files.some((f) => f.loading)) label = 'Reading files…';
+    else if (!n) label = 'These files don’t work here';
+    else if (state.opts.join && n < 2) label = 'Add the other file to combine';
+    else { ok = true; label = state.opts.join ? `Apply ${fx} to ${n} files together` : `Apply ${fx} to ${n} file${n > 1 ? 's' : ''}`; }
     btn.disabled = !ok || !state.engine.ok;
     $('#start-label').replaceChildren(ok ? icon('zap') : '', ok ? ' ' : '', state.engine.ok ? label : 'Set up FFmpeg first');
   }
@@ -1113,7 +1179,8 @@
   function renderDest() {
     const s = state.settings;
     const custom = s.outputMode === 'custom' && s.outputDir;
-    $('#dest-text').textContent = custom ? `Saving to ${s.outputDir}` : isUrlTool() ? 'Saving to your Downloads folder' : 'Saving next to the original file';
+    const toDownloads = isUrlTool() || (state.tool && state.tool.lab && state.opts.generate);
+    $('#dest-text').textContent = custom ? `Saving to ${s.outputDir}` : toDownloads ? 'Saving to your Downloads folder' : 'Saving next to the original file';
     $('#dest-text').title = custom ? s.outputDir : '';
     $('#dest-change').textContent = custom ? (isUrlTool() ? 'Use Downloads' : 'Use original folder') : 'Choose folder';
   }
@@ -1125,6 +1192,454 @@
       if (dir) await setSetting({ outputMode: 'custom', outputDir: dir });
     }
     schedulePreview();
+  }
+
+  /* =========================================================
+     Effects Lab: every FFmpeg effect, grouped (left), stacked (right)
+     ========================================================= */
+  const lab = { catalog: null, byName: null, loading: null, tab: 'audio', q: '', open: {}, sel: null, help: {}, chain: [], showAll: {}, out: null, busy: false, menu: false };
+  let labSeq = 1;
+  const GROUP_COLORS = { volume: '#34d399', sliders: '#60a5fa', wave: '#a78bfa', gauge: '#fbbf24', zap: '#f472b6', headphones: '#22d3ee', sparkles: '#fb923c', info: '#94a3b8', code: '#94a3b8', sun: '#fbbf24', crop: '#34d399', stamp: '#f472b6', layers: '#22d3ee', heart: '#fb7185', music: '#2dd4bf', image: '#60a5fa' };
+
+  function loadCatalog() {
+    if (lab.catalog) return Promise.resolve(lab.catalog);
+    if (!state.engine || !state.engine.ok) return Promise.resolve(null);
+    if (!lab.loading) {
+      lab.loading = api.labCatalog().then((r) => {
+        lab.loading = null;
+        if (!r.ok) return null;
+        lab.catalog = r;
+        lab.byName = new Map();
+        for (const t of r.tabs) for (const g of t.groups) for (const it of g.items) lab.byName.set(it.name, { ...it, tabLabel: t.label, groupLabel: g.label, icon: g.icon });
+        return r;
+      }).catch(() => { lab.loading = null; return null; });
+    }
+    return lab.loading;
+  }
+  const labInfo = (name) => (lab.byName && lab.byName.get(name)) || null;
+  async function labHelp(name) {
+    if (!lab.help[name]) {
+      const r = await api.labHelp(name);
+      if (!r.ok) throw new Error(r.error);
+      lab.help[name] = r;
+    }
+    return lab.help[name];
+  }
+  const chain = () => state.opts.chain;
+  const activeSteps = () => chain().filter((s) => s.on !== false);
+
+  /** Things the main process needs to know to group the files right. */
+  function syncLab() {
+    const c = activeSteps();
+    const first = c[0] && labInfo(c[0].name);
+    state.opts.generate = !!(first && first.tab === 'generate');
+    state.opts.join = c.some((s) => { const i = labInfo(s.name); return i && (i.inputs === 'N' || i.inputs > 1); });
+    renderDest();
+  }
+  function labChanged() { syncLab(); schedulePreview(); }
+
+  /** Effects matching a search, across every tab. */
+  function labSearch(q) {
+    if (!lab.catalog || !q) return [];
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = [];
+    for (const it of lab.byName.values()) {
+      const hay = `${it.label} ${it.desc} ${it.name} ${it.ff} ${it.groupLabel}`.toLowerCase();
+      if (words.every((w) => hay.includes(w))) hits.push(it);
+    }
+    // Named effects first, then those whose name contains the word.
+    const inName = (it) => (it.label.toLowerCase().includes(words[0]) || it.name.includes(words[0]) ? 1 : 0);
+    return hits.sort((a, b) => (b.named - a.named) || (inName(b) - inName(a)));
+  }
+
+  function openLab({ tab, q, add } = {}) {
+    openTool('lab');
+    if (tab) lab.tab = tab;
+    lab.q = q || '';
+    renderLabLib();
+    if (add) loadCatalog().then(() => addEffect(add));
+  }
+
+  function addEffect(name) {
+    const info = labInfo(name);
+    if (!info) return;
+    const c = chain();
+    const step = { id: labSeq++, name, params: { ...(info.starter || {}) }, on: true };
+    if (info.tab === 'generate') {
+      // Only one "make something new" effect, and it always goes first.
+      const i = c.findIndex((s) => { const x = labInfo(s.name); return x && x.tab === 'generate'; });
+      if (i >= 0) c.splice(i, 1);
+      c.unshift(step);
+    } else c.push(step);
+    lab.sel = step.id;
+    lab.out = null;
+    labChanged();
+    renderLabList();
+    renderLabRight();
+    labHelp(name).then(() => renderLabChain()).catch((e) => toast(e.message, 'alert', 'err'));
+    requestAnimationFrame(() => { const el = document.querySelector(`.lab-step[data-id="${step.id}"]`); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+  }
+
+  /* ---------- left: the library ---------- */
+  function renderLabLib() {
+    let lib = $('#lab-lib');
+    if (!lib) { lib = h('div', { id: 'lab-lib', class: 'lab-lib' }); $('#files-panel').append(lib); }
+    if (!lab.catalog) {
+      lib.replaceChildren(h('div', { class: 'lab-wait' }, state.engine && state.engine.ok ? 'Reading the effects your FFmpeg has…' : 'Set up FFmpeg first to see its effects.'));
+      loadCatalog().then((c) => { if (c && state.tool && state.tool.lab) { renderLabLib(); renderLabRight(); } });
+      return;
+    }
+    const total = lab.catalog.total;
+    const input = h('input', { class: 'input', type: 'search', id: 'lab-q', spellcheck: 'false', placeholder: `Search ${total} effects… try “echo” or “warmer”`, value: lab.q });
+    input.addEventListener('input', () => { lab.q = input.value; renderLabList(); });
+    const tabs = h('div', { class: 'lab-tabs', role: 'tablist' });
+    tabs.append(...lab.catalog.tabs.map((t) => h('button', {
+      class: t.id === lab.tab ? 'on' : '', role: 'tab', 'aria-selected': String(t.id === lab.tab),
+      onclick: (e) => {
+        lab.tab = t.id; lab.q = ''; input.value = '';
+        tabs.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b === e.currentTarget); b.setAttribute('aria-selected', String(b === e.currentTarget)); });
+        renderLabList();
+      },
+    }, t.label, h('em', {}, t.count))));
+    lib.replaceChildren(
+      h('div', { class: 'lab-top' }, h('label', { class: 'lab-search' }, icon('search'), input), tabs),
+      h('div', { class: 'lab-list', id: 'lab-list' }),
+      h('div', { class: 'lab-foot' }, `All ${total} effects in your FFmpeg are here. The groups and plain names are Morph’s; the settings come straight from FFmpeg.`));
+    renderLabList();
+  }
+
+  function labItem(it, showWhere) {
+    const inChain = chain().some((s) => s.name === it.name);
+    return h('button', {
+      class: 'lab-item' + (inChain ? ' added' : ''), title: it.ff, style: { '--gc': GROUP_COLORS[it.icon] || '#a78bfa' },
+      onclick: () => addEffect(it.name),
+    },
+    h('span', { class: 'add' }, icon(inChain ? 'check' : 'plus')),
+    h('span', { class: 'nm' }, h('b', {}, it.label), h('small', {}, showWhere ? `${it.tabLabel} · ${it.groupLabel}` : it.desc)),
+    h('code', {}, it.name));
+  }
+
+  function renderLabList() {
+    const box = $('#lab-list');
+    if (!box || !lab.catalog) return;
+    const q = lab.q.trim();
+    if (q) {
+      const hits = labSearch(q);
+      box.replaceChildren(hits.length
+        ? h('div', { class: 'lab-hits' }, h('div', { class: 'lab-hits-h' }, `${hits.length} effect${hits.length > 1 ? 's' : ''} match “${q}”`), hits.slice(0, 120).map((it) => labItem(it, true)))
+        : h('div', { class: 'lab-wait' }, `No effect matches “${q}”. Try another word, like “louder”, “blur” or “color”.`));
+      return;
+    }
+    const tab = lab.catalog.tabs.find((t) => t.id === lab.tab) || lab.catalog.tabs[0];
+    if (!Object.keys(lab.open).some((k) => k.startsWith(tab.id + '.'))) lab.open[`${tab.id}.${tab.groups[0].id}`] = true;
+    box.replaceChildren(...tab.groups.map((g) => {
+      const key = `${tab.id}.${g.id}`;
+      const open = !!lab.open[key];
+      return h('div', { class: 'lab-group' + (open ? ' open' : ''), style: { '--gc': GROUP_COLORS[g.icon] || '#a78bfa' } },
+        h('button', { class: 'lab-gh', 'aria-expanded': String(open), onclick: () => { lab.open[key] = !lab.open[key]; renderLabList(); } },
+          h('span', { class: 'gi' }, icon(g.icon)), h('span', {}, g.label), h('span', { class: 'n' }, g.items.length), icon('chevron', 'chev')),
+        open ? h('div', { class: 'lab-items' }, g.items.map((it) => labItem(it))) : null);
+    }));
+  }
+
+  /* ---------- right: files, your effects, settings ---------- */
+  function renderLabRight() {
+    const box = $('#options');
+    if (!box || !state.tool || !state.tool.lab) return;
+    const saveName = h('input', { class: 'input', placeholder: 'Name, e.g. “Podcast voice”', maxlength: 80 });
+    saveName.addEventListener('keydown', (e) => { if (e.key === 'Enter') savePreset(saveName.value); });
+    const presets = state.settings.labPresets || [];
+    const menu = lab.menu ? h('div', { class: 'lab-menu' },
+      h('div', { class: 'lab-menu-save' }, saveName, h('button', { class: 'btn sm', disabled: !chain().length || null, onclick: () => savePreset(saveName.value) }, icon('plus'), 'Save these effects')),
+      presets.length ? presets.map((p, i) => h('div', { class: 'lab-preset' },
+        h('button', { class: 'pl', onclick: () => loadPreset(p) }, h('b', {}, p.name), h('small', {}, p.chain.map((s) => (labInfo(s.name) || { label: s.name }).label).join(' → '))),
+        h('button', { class: 'icon-btn small', title: 'Delete preset', onclick: () => deletePreset(i) }, icon('trash'))))
+        : h('div', { class: 'lab-menu-empty' }, 'No presets yet. Stack some effects, give them a name and save.')) : null;
+    box.replaceChildren(
+      h('div', { id: 'lab-files' }),
+      h('div', { class: 'lab-sec' }, h('span', {}, 'Your effects'), h('small', {}, '· applied top to bottom'),
+        h('button', { class: 'link-btn lab-presets-btn' + (lab.menu ? ' open' : ''), onclick: () => { lab.menu = !lab.menu; renderLabRight(); } }, icon('layers'), 'Presets', icon('chevron', 'chev'))),
+      ...(menu ? [menu] : []),
+      h('div', { class: 'lab-chain', id: 'lab-chain' }),
+      h('div', { id: 'lab-extra' }),
+      h('div', { id: 'lab-out' }));
+    renderLabFiles();
+    renderLabChain();
+    renderLabOut();
+  }
+
+  function renderLabFiles() {
+    const box = $('#lab-files');
+    if (!box) return;
+    syncLab();
+    if (state.opts.generate) {
+      box.replaceChildren(h('div', { class: 'lab-note' }, icon('sparkles'), h('span', {}, h('b', {}, 'This makes a new file. '), 'No file needed. It’s saved to your Downloads folder, or the folder you choose below.')));
+      updateStart();
+      return;
+    }
+    if (!state.files.length) {
+      box.replaceChildren(h('button', { class: 'lab-drop', onclick: pickFiles }, icon('upload'), h('span', {}, h('b', {}, 'Add a file'), h('small', {}, 'Click to browse, or drop it anywhere. Video, audio or image.'))));
+      updateStart();
+      return;
+    }
+    const rows = state.files.map((f, i) => h('div', { class: 'lab-file' + (i === state.selected && !state.opts.join ? ' sel' : ''), onclick: () => { state.selected = i; renderLabFiles(); schedulePreview(); } },
+      state.opts.join ? h('span', { class: 'num' }, i + 1) : null,
+      h('div', { class: 'thumb' }, f.thumb ? h('img', { src: fileUrl(f.thumb) }) : icon(f.info ? kindIcon(f.info.kind) : 'file')),
+      h('div', { class: 'meta' }, h('b', { title: f.path }, f.name), h('small', {}, f.loading ? 'Reading…' : f.error ? f.error : f.info ? describe(f.info) : '')),
+      h('button', { class: 'icon-btn small', title: 'Remove', onclick: (e) => { e.stopPropagation(); removeFile(f.id); } }, icon('x'))));
+    box.replaceChildren(h('div', { class: 'lab-files' }, rows,
+      h('div', { class: 'lab-files-foot' },
+        h('button', { class: 'link-btn', onclick: pickFiles }, icon('plus'), state.opts.join ? 'Add another file' : 'Add more files'),
+        state.opts.join ? h('small', {}, 'These files are combined in this order. File 1 is the main one.') : state.files.length > 1 ? h('small', {}, 'Each file gets the same effects.') : null)));
+    updateStart();
+  }
+
+  function renderLabChain() {
+    const box = $('#lab-chain');
+    if (!box) return;
+    const c = chain();
+    if (!c.length) {
+      box.replaceChildren(h('div', { class: 'lab-empty' }, icon('flask'), h('b', {}, 'No effects yet'), h('span', {}, 'Pick one from the list. Add as many as you like; they run in order, top to bottom.')));
+    } else box.replaceChildren(...c.map((s, i) => stepEl(s, i)));
+    renderLabExtra();
+  }
+
+  function removeStep(s) {
+    chain().splice(chain().indexOf(s), 1);
+    if (lab.sel === s.id) lab.sel = null;
+    lab.out = null;
+    labChanged(); renderLabChain(); renderLabFiles(); renderLabList(); renderLabOut();
+  }
+
+  function stepEl(s, i) {
+    const info = labInfo(s.name) || { label: s.name, ff: '', inputs: 1 };
+    const open = lab.sel === s.id;
+    const sw = h('span', {
+      class: 'switch' + (s.on !== false ? ' on' : ''), role: 'switch', 'aria-checked': String(s.on !== false), tabindex: 0, title: s.on !== false ? 'Turn off' : 'Turn on',
+      onclick: (e) => { e.stopPropagation(); s.on = s.on === false; lab.out = null; labChanged(); renderLabChain(); renderLabFiles(); },
+      onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } },
+    });
+    const multi = info.inputs === 'N' || info.inputs > 1;
+    const head = h('div', { class: 'lab-step-top', onclick: () => { lab.sel = open ? null : s.id; renderLabChain(); } },
+      h('span', { class: 'grip', title: 'Drag to reorder' }, icon('grip')),
+      h('span', { class: 'num' }, i + 1),
+      h('b', {}, info.label), h('code', {}, s.name),
+      multi ? h('span', { class: 'tag' }, info.inputs === 'N' ? '2+ files' : `${info.inputs} files`) : null,
+      info.tab === 'generate' ? h('span', { class: 'tag' }, 'makes a new file') : null,
+      h('span', { class: 'sp' }), sw,
+      h('button', { class: 'icon-btn small', title: 'Remove', onclick: (e) => { e.stopPropagation(); removeStep(s); } }, icon('x')));
+    const el = h('div', { class: 'lab-step' + (open ? ' open' : '') + (s.on === false ? ' off' : ''), dataset: { id: s.id } }, head, open ? stepBody(s, info) : null);
+    // Drag the header to reorder.
+    head.draggable = true;
+    head.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-morph-step', String(s.id)); e.dataTransfer.effectAllowed = 'move'; el.classList.add('dragging'); });
+    head.addEventListener('dragend', () => el.classList.remove('dragging'));
+    el.addEventListener('dragover', (e) => { if ([...e.dataTransfer.types].includes('text/x-morph-step')) { e.preventDefault(); e.stopPropagation(); el.classList.add('drop'); } });
+    el.addEventListener('dragleave', () => el.classList.remove('drop'));
+    el.addEventListener('drop', (e) => {
+      const id = Number(e.dataTransfer.getData('text/x-morph-step'));
+      if (!id) return;
+      e.preventDefault(); e.stopPropagation();
+      el.classList.remove('drop');
+      const c = chain();
+      const from = c.findIndex((x) => x.id === id);
+      const to = c.indexOf(s);
+      if (from < 0 || from === to) return;
+      const [moved] = c.splice(from, 1);
+      c.splice(to, 0, moved);
+      // A "makes a new file" effect has to stay first.
+      const gen = (x) => ((labInfo(x.name) || {}).tab === 'generate' ? 1 : 0);
+      c.sort((a, b) => gen(b) - gen(a));
+      lab.out = null;
+      labChanged(); renderLabChain(); renderLabFiles();
+    });
+    return el;
+  }
+
+  function stepBody(s, info) {
+    const hp = lab.help[s.name];
+    if (!hp) {
+      labHelp(s.name).then(() => { if (lab.sel === s.id) renderLabChain(); }).catch((e) => toast(e.message, 'alert', 'err'));
+      return h('div', { class: 'lab-step-body' }, h('span', { class: 'skeleton', style: { display: 'block', width: '60%', height: '12px', margin: '14px 0' } }));
+    }
+    const opts = hp.options.filter((o) => !(info.inputsOpt && o.name === info.inputsOpt) && o.name !== 'enable');
+    const many = opts.length > 8 && !lab.showAll[s.id];
+    const shown = many ? opts.slice(0, 8) : opts;
+    return h('div', { class: 'lab-step-body' },
+      h('div', { class: 'lab-desc' }, icon('info'), h('span', {}, hp.desc || info.ff, h('em', {}, ' (FFmpeg’s own description)'))),
+      opts.length ? h('div', { class: 'lab-opts' }, shown.map((o) => optField(s, o))) : h('div', { class: 'lab-desc' }, 'This effect has no settings.'),
+      many ? h('button', { class: 'link-btn lab-showall', onclick: () => { lab.showAll[s.id] = true; renderLabChain(); } }, `Show all ${opts.length} settings`) : null,
+      hp.timeline && info.inputs === 1 && info.tab !== 'generate' ? timelineField(s) : null,
+      h('div', { class: 'lab-step-acts' },
+        h('button', { class: 'btn sm', onclick: () => { s.params = {}; s.from = null; s.to = null; lab.out = null; labChanged(); renderLabChain(); } }, 'Reset to default'),
+        h('button', { class: 'btn sm', onclick: () => api.external(`https://ffmpeg.org/ffmpeg-filters.html#${s.name}`) }, icon('external'), 'FFmpeg docs')));
+  }
+
+  function setParam(s, o, v) {
+    const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+    if (v === '' || v == null || (o.def != null && same(v, o.def))) delete s.params[o.name];
+    else s.params[o.name] = v;
+    lab.out = null;
+    schedulePreview();
+  }
+
+  const NUMERIC = ['int', 'int64', 'uint64', 'float', 'double'];
+  function optField(s, o) {
+    const cur = s.params[o.name] != null ? String(s.params[o.name]) : o.def != null ? String(o.def) : '';
+    const label = h('div', { class: 'field-label', title: o.help }, h('span', {}, o.label, h('code', {}, o.name)));
+    const wrap = h('div', { class: 'field lab-opt' }, label);
+    const asBool = (v) => ['1', 'true', 'yes', 'on'].includes(String(v).toLowerCase());
+    if (o.type === 'boolean') {
+      let on = asBool(cur);
+      const sw = h('span', {
+        class: 'switch' + (on ? ' on' : ''), role: 'switch', tabindex: 0, 'aria-checked': String(on),
+        onclick: () => { on = !on; sw.classList.toggle('on', on); sw.setAttribute('aria-checked', String(on)); setParam(s, o, on === asBool(o.def) ? null : on ? '1' : '0'); },
+        onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); sw.click(); } },
+      });
+      label.append(sw);
+      return wrap;
+    }
+    if (o.consts.length && o.type === 'flags') {
+      const set = new Set(cur.split('+').filter(Boolean));
+      wrap.append(h('div', { class: 'mini-chips' }, o.consts.map((c) => h('button', {
+        class: 'mini-chip' + (set.has(c.name) ? ' on' : ''), title: c.help,
+        onclick: (e) => { if (set.has(c.name)) set.delete(c.name); else set.add(c.name); e.currentTarget.classList.toggle('on'); setParam(s, o, [...set].join('+') || null); },
+      }, c.name))));
+      return wrap;
+    }
+    if (o.consts.length) {
+      const known = o.consts.some((c) => c.name === cur || c.value === cur);
+      const sel = h('select', { class: 'input' }, o.consts.map((c) => h('option', { value: c.name, selected: c.name === cur || c.value === cur || null }, c.help ? `${c.name} · ${c.help}` : c.name)));
+      if (!known && cur) sel.prepend(h('option', { value: cur, selected: true }, cur));
+      sel.addEventListener('change', () => setParam(s, o, sel.value));
+      wrap.append(sel);
+      return wrap;
+    }
+    if (NUMERIC.includes(o.type) && o.min != null && o.max != null && o.max > o.min && o.max - o.min <= 100000) {
+      const isInt = o.type !== 'float' && o.type !== 'double';
+      const span = o.max - o.min;
+      const step = isInt ? 1 : span <= 2 ? 0.01 : span <= 20 ? 0.1 : span <= 200 ? 0.5 : 1;
+      const v0 = Number(cur);
+      const range = h('input', { type: 'range', min: o.min, max: o.max, step, value: Number.isFinite(v0) ? v0 : o.min, 'aria-label': o.label });
+      const num = h('input', { class: 'input mono lab-num', type: 'text', inputmode: 'decimal', value: cur, 'aria-label': o.label });
+      const paint = () => range.style.setProperty('--p', `${((Number(range.value) - o.min) / span) * 100}%`);
+      range.addEventListener('input', () => { num.value = range.value; paint(); setParam(s, o, range.value); });
+      num.addEventListener('change', () => { const n = Number(num.value); if (Number.isFinite(n)) { range.value = n; paint(); } setParam(s, o, num.value.trim()); });
+      paint();
+      label.append(num);
+      wrap.append(h('div', { class: 'slider' }, range, h('div', { class: 'ends' }, h('span', {}, String(o.min)), h('span', {}, String(o.max)))));
+      return wrap;
+    }
+    const input = h('input', { class: 'input mono', type: 'text', spellcheck: 'false', value: s.params[o.name] != null ? String(s.params[o.name]) : '', placeholder: o.def != null && o.def !== '' ? o.def : '', 'aria-label': o.label });
+    input.addEventListener('input', debounce(() => setParam(s, o, input.value.trim()), 250));
+    if (o.type === 'color') {
+      const hex = cur.replace(/^0x/i, '#');
+      const pick = h('input', { type: 'color', class: 'lab-color', title: 'Pick a color', value: /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#ffffff' });
+      pick.addEventListener('input', () => { input.value = pick.value; setParam(s, o, pick.value); });
+      wrap.append(h('div', { class: 'lab-color-row' }, pick, input));
+    } else wrap.append(input);
+    const span = o.min != null && o.max != null ? `From ${o.min} to ${o.max}. ` : o.min != null ? `${o.min} or more. ` : o.max != null ? `Up to ${o.max}. ` : '';
+    const more = o.help && o.help.toLowerCase().replace(/^set\s+(the\s+)?/, '') !== o.label.toLowerCase() ? o.help.charAt(0).toUpperCase() + o.help.slice(1) : '';
+    if (span || more) wrap.append(h('div', { class: 'field-hint' }, span + more));
+    return wrap;
+  }
+
+  function timelineField(s) {
+    const mk = (key, ph) => {
+      const i = h('input', { class: 'input mono lab-num', type: 'text', inputmode: 'decimal', placeholder: ph, value: s[key] != null ? s[key] : '' });
+      i.addEventListener('change', () => {
+        const v = i.value.trim();
+        s[key] = v === '' ? null : Number(v);
+        if (v !== '' && !Number.isFinite(s[key])) { s[key] = null; i.value = ''; }
+        lab.out = null;
+        schedulePreview();
+      });
+      return i;
+    };
+    return h('div', { class: 'lab-when' }, h('span', {}, 'Only from'), mk('from', 'start'), h('span', {}, 'to'), mk('to', 'end'), h('span', {}, 'seconds'), h('small', {}, 'Leave empty to use the whole file.'));
+  }
+
+  function renderLabExtra() {
+    const box = $('#lab-extra');
+    if (!box) return;
+    const nodes = [];
+    if (state.opts.generate) {
+      const i = h('input', { class: 'input mono lab-num', type: 'text', inputmode: 'decimal', value: state.opts.length });
+      i.addEventListener('change', () => { const n = Number(i.value); if (Number.isFinite(n) && n > 0) state.opts.length = Math.min(36000, n); i.value = state.opts.length; schedulePreview(); });
+      nodes.push(h('div', { class: 'lab-when' }, h('span', {}, 'Length of the new file'), i, h('span', {}, 'seconds')));
+    }
+    if (chain().length) {
+      nodes.push(h('div', { class: 'lab-pv' },
+        h('button', { class: 'btn', disabled: lab.busy || null, onclick: runLabPreview }, icon(lab.busy ? 'activity' : 'play'), lab.busy ? 'Making a preview…' : 'Preview 10 seconds'),
+        h('button', { class: 'btn', onclick: () => { lab.menu = true; renderLabRight(); requestAnimationFrame(() => { const i = document.querySelector('.lab-menu-save .input'); if (i) i.focus(); }); } }, icon('copy'), 'Save as preset')));
+    }
+    box.replaceChildren(...nodes);
+  }
+
+  function labInputs() {
+    if (state.opts.generate) return [];
+    if (state.opts.join) return inputsForRun();
+    const f = currentFile();
+    return f && accepted(f) && !f.error ? [f.path] : [];
+  }
+
+  async function runLabPreview() {
+    if (lab.busy) return;
+    const inputs = labInputs();
+    if (!state.opts.generate && !inputs.length) { toast('Add a file first', 'alert', 'err'); return; }
+    lab.busy = true;
+    lab.out = null;
+    renderLabExtra(); renderLabOut();
+    const r = await api.labPreview(inputs, JSON.parse(JSON.stringify(state.opts)));
+    lab.busy = false;
+    lab.out = r;
+    if (state.tool && state.tool.lab) { renderLabExtra(); renderLabOut(); }
+    if (!r.ok) toast('The preview didn’t work. See the message below.', 'alert', 'err');
+  }
+
+  function renderLabOut() {
+    const box = $('#lab-out');
+    if (!box) return;
+    stopMedia();
+    const r = lab.out;
+    if (!r) { box.replaceChildren(); return; }
+    if (!r.ok) {
+      box.replaceChildren(h('div', { class: 'lab-result bad' }, h('b', {}, 'That didn’t work'), h('span', {}, r.error), r.detail ? h('pre', {}, r.detail.slice(-1500)) : null));
+      return;
+    }
+    const ext = r.file.split('.').pop().toLowerCase();
+    const src = `${fileUrl(r.file)}?v=${Date.now()}`;
+    let media;
+    if (['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tif', 'tiff'].includes(ext)) media = h('img', { src, alt: 'Preview' });
+    else if (['mp3', 'm4a', 'wav', 'flac', 'ogg', 'opus', 'aac'].includes(ext)) media = h('audio', { src, controls: true, autoplay: true });
+    else media = h('video', { src, controls: true, autoplay: true, playsinline: true });
+    if (media.tagName !== 'IMG') state.media = media;
+    box.replaceChildren(h('div', { class: 'lab-result' }, h('div', { class: 'lab-result-h' }, icon('play'), 'Preview · first 10 seconds'), media,
+      r.report ? h('pre', { class: 'lab-report' }, r.report) : null));
+    requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  }
+
+  async function savePreset(name) {
+    name = String(name || '').trim() || `My effects ${(state.settings.labPresets || []).length + 1}`;
+    const steps = chain().map(({ name: n, params, on, from, to }) => ({ name: n, params, on, from, to }));
+    if (!steps.length) return;
+    const list = [...(state.settings.labPresets || []).filter((p) => p.name !== name), { name, chain: steps }];
+    await setSetting({ labPresets: list });
+    toast(`Saved “${name}”`, 'check');
+    lab.menu = true;
+    renderLabRight();
+  }
+  function loadPreset(p) {
+    chain().splice(0, chain().length, ...p.chain.map((s) => ({ ...s, params: { ...(s.params || {}) }, id: labSeq++ })));
+    lab.sel = null; lab.menu = false; lab.out = null;
+    labChanged();
+    renderLabRight(); renderLabList();
+    toast(`Loaded “${p.name}”`, 'check');
+  }
+  async function deletePreset(i) {
+    const list = [...(state.settings.labPresets || [])];
+    list.splice(i, 1);
+    await setSetting({ labPresets: list });
+    renderLabRight();
   }
 
   /* =========================================================
@@ -1227,7 +1742,9 @@
     if (job.status === 'done') {
       parts.push(h('div', { class: 'job-actions' },
         h('button', { class: 'btn sm', onclick: () => api.open(job.output) }, icon('play'), job.folder ? 'Open folder' : 'Open'),
-        job.folder ? null : h('button', { class: 'btn sm', onclick: () => api.reveal(job.output) }, icon('folder'), 'Show in folder')));
+        job.folder ? null : h('button', { class: 'btn sm', onclick: () => api.reveal(job.output) }, icon('folder'), 'Show in folder'),
+        job.report ? h('button', { class: 'btn sm', onclick: (e) => { const d = e.currentTarget.parentElement.nextElementSibling; d.hidden = !d.hidden; } }, icon('info'), 'Results') : null),
+        job.report ? h('pre', { class: 'job-detail', hidden: true }, job.report) : null);
     }
     if (job.status === 'error') {
       const det = h('div', { class: 'job-detail', hidden: true }, job.detail || '');
@@ -1474,7 +1991,7 @@
   }
 
   // Exposed for the automated screenshot check (npm run smoke).
-  window.__morph = { openTool, goHome, addFiles, addLinks, openDrawer, openSettings, openSetupModal, state };
+  window.__morph = { openLab, addEffect, lab, openTool, goHome, addFiles, addLinks, openDrawer, openSettings, openSetupModal, state };
 
   init().catch((e) => {
     console.error(e);

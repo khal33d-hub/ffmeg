@@ -39,8 +39,10 @@ Drop a file in, pick a tool, choose your options and press the big button.
 | Rotate & Flip | Fix sideways phone videos and mirror selfies. |
 | Change Speed | Play from 0.25× (slow motion) to 8× (timelapse). Voices keep their normal pitch. |
 | Join Files | Put clips one after another. Drag to change the order. Morph handles clips of different sizes. |
-| Effects & Filters | Black and white, sepia, vintage, vivid, sharpen, blur, stabilise, remove grain, reverse and fades. |
+| Video Effects | Black and white, sepia, vintage, vivid, sharpen, blur, stabilise, remove grain, reverse and fades. |
+| Audio Effects | Fade in and fade out with a length you choose, more or less bass and treble, echo (room, hall or canyon), higher or deeper pitch, and removal of long silences. |
 | Fix Audio | Even out the loudness, remove background hiss, change the volume or mute. |
+| Effects Lab | Use any of the 440+ effects in your copy of FFmpeg, in groups that you can search. See [Effects Lab](#effects-lab-every-ffmpeg-effect). |
 | Add Music | Add a soundtrack. Replace the original sound or mix the two. Morph can repeat the music and fade it out. |
 | Make a GIF | Make high-quality GIFs with a colour palette made for each clip. |
 | Screenshots | Save one frame, or one frame every few seconds. |
@@ -48,6 +50,8 @@ Drop a file in, pick a tool, choose your options and press the big button.
 | Watermark | Put your logo in any corner, at any size and transparency. |
 | Media Info | See the resolution, length, codecs, bitrate and every track, in plain words. |
 | Custom Command | Write your own FFmpeg options with `{input}` and `{output}` placeholders, or start from a recipe. |
+
+Tabs on the home screen make the list shorter: All, Essentials, Audio, Video, Edit, Create and Pro.
 
 Other features:
 
@@ -65,6 +69,21 @@ Other features:
   <img src="docs/resize-light.png" alt="Resize tool in light theme" width="49%" />
 </p>
 
+### Effects Lab: every FFmpeg effect
+
+The task tools above cover what most people need. The Effects Lab is for everything else. It reads the list of effects from your copy of FFmpeg, so a newer FFmpeg shows more effects.
+
+- **Groups and search.** There are four tabs: Audio, Video, Combine and Generate. Combine uses two files together, for example picture-in-picture, side by side, transitions, mixed sounds or a waveform video from a song. Generate makes something new, for example a tone, noise, colour bars or a test pattern.
+- Each tab has groups, for example *Echo & space*, *Noise & repair*, *Color & light*, *Green screen & masks* and *Measure & analyse*.
+- Each effect has a plain name, for example Echo, with the FFmpeg name next to it, for example `aecho`.
+- **Stacks.** Add as many effects as you like. They run from top to bottom. Drag them to change the order, and turn each one on or off.
+- **All settings.** Morph makes the controls for each effect from FFmpeg's own data: sliders for numbers, switches, lists and text boxes. Some effects can run only between two times that you choose.
+- **Preview.** Preview 10 seconds before you process the whole file. Save your favourite stacks as presets.
+- **Results.** The *Measure & analyse* effects, for example loudness, volume, black frames and scene changes, show their results on the finished job. Click **Results** to see them.
+- Each stack shows its FFmpeg command, like every other tool in Morph.
+
+Some effects need an extra file that FFmpeg can't guess: a subtitle file, a model file for AI noise removal or speech-to-text, or a LUT. If the file is missing, Morph shows the FFmpeg error message about it.
+
 ---
 
 ## Download and install
@@ -78,12 +97,12 @@ You don't need to know anything about code to use Morph.
 
 | Your computer | Download this file |
 |---|---|
-| Windows 10 or 11 (most people) | `Morph-Setup-1.0.1.exe` |
-| Windows, without installing anything | `Morph-Portable-1.0.1.exe` |
-| Mac with an Apple chip (M1, M2, M3, M4) | `Morph-1.0.1-arm64.dmg` |
-| Mac with an Intel chip | `Morph-1.0.1-x64.dmg` |
+| Windows 10 or 11 (most people) | `Morph-Setup-1.1.0.exe` |
+| Windows, without installing anything | `Morph-Portable-1.1.0.exe` |
+| Mac with an Apple chip (M1, M2, M3, M4) | `Morph-1.1.0-arm64.dmg` |
+| Mac with an Intel chip | `Morph-1.1.0-x64.dmg` |
 
-The number `1.0.1` is the version. It changes with each release.
+The number `1.1.0` is the version. It changes with each release.
 
 To find which Mac you have, open the Apple menu and click **About This Mac**. It shows *Chip: Apple M…* or *Processor: Intel…*. Morph needs macOS 12 (Monterey) or newer.
 
@@ -215,10 +234,10 @@ Builds go into the `dist/` folder. Git ignores this folder, so builds never go i
 
 ```
 dist/
-├── Morph-Setup-1.0.1.exe       Windows installer, to share
-├── Morph-Portable-1.0.1.exe    Windows portable app, to share
-├── Morph-1.0.1-arm64.dmg       Mac with Apple chip, built on a Mac
-├── Morph-1.0.1-x64.dmg         Mac with Intel chip, built on a Mac
+├── Morph-Setup-1.1.0.exe       Windows installer, to share
+├── Morph-Portable-1.1.0.exe    Windows portable app, to share
+├── Morph-1.1.0-arm64.dmg       Mac with Apple chip, built on a Mac
+├── Morph-1.1.0-x64.dmg         Mac with Intel chip, built on a Mac
 └── win-unpacked/Morph.exe      the unpacked app, for quick tests only
 ```
 
@@ -232,15 +251,15 @@ Users download Morph from the **Releases** page, so the `.exe` and `.dmg` files 
 
 ```bash
 # change "version" in package.json first, then:
-git tag v1.0.1
-git push origin v1.0.1
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 GitHub runs the tests, then builds Windows, Mac (Apple chip) and Mac (Intel) at the same time. It checks that each Mac app has a valid ad-hoc signature. Then it puts all the files on one draft release. This takes about 15 to 20 minutes, or longer if GitHub's Macs are busy. You can watch it on the **Actions** tab.
 
 Nothing is public until you open the draft on the Releases page, write a few lines under *What's new* and click **Publish release**. If a build fails, GitHub makes no release. The failed run on the **Actions** tab shows the cause.
 
-**By hand (Windows only).** Run `npm run dist:win`. On GitHub, open **Releases** and click **Draft a new release**. Create a tag such as `v1.0.1`. Drag `Morph-Setup-1.0.1.exe` and `Morph-Portable-1.0.1.exe` from `dist/` into the box, and click **Publish release**.
+**By hand (Windows only).** Run `npm run dist:win`. On GitHub, open **Releases** and click **Draft a new release**. Create a tag such as `v1.1.0`. Drag `Morph-Setup-1.1.0.exe` and `Morph-Portable-1.1.0.exe` from `dist/` into the box, and click **Publish release**.
 
 ---
 
@@ -254,6 +273,7 @@ src/
 │   ├── engine.js         finds FFmpeg and yt-dlp, reads media info, runs jobs with live progress
 │   ├── installer.js      one-click install of FFmpeg and yt-dlp, with checksum checks
 │   ├── tools.js          every tool: its options and the FFmpeg arguments it builds
+│   ├── filters.js        Effects Lab: reads the FFmpeg effects, groups them, builds the filter graph
 │   └── jobs.js           the job queue: batches, cancel, clean-up, output file names
 └── renderer/             the UI (plain HTML, CSS and JavaScript, no framework)
     ├── index.html
