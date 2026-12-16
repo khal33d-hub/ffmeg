@@ -121,6 +121,7 @@
     api.onInstall(onInstallProgress);
     api.onEngine((e) => { state.engine = e; renderEngine(); if (currentView === 'tool') updateStart(); });
     (await api.jobs()).forEach(onJobUpdate);
+    updateActivityButton();
     renderRecent();
     if (!engine.ok) setTimeout(openSetupModal, 500);
     // Read the Lab's effect list in the background so home search can find effects.
@@ -1697,6 +1698,8 @@
   function updateActivityButton() {
     const jobs = [...state.jobs.values()];
     const active = jobs.filter((j) => j.status === 'running' || j.status === 'queued');
+    // "Clear finished" only shows when there is a finished, failed or cancelled job to clear.
+    $('#clear-jobs').hidden = !jobs.some((j) => j.status !== 'running' && j.status !== 'queued');
     const btn = $('#activity-btn');
     btn.classList.toggle('busy', active.length > 0);
     const badge = $('#activity-badge');
@@ -1830,12 +1833,6 @@
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Design'), h('small', {}, 'Plain is simple and calm. Control panel shows all tools on one screen.')), seg('look', [['plain', 'Plain'], ['panel', 'Control panel']])),
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Theme')), seg('theme', [['system', 'Auto'], ['dark', 'Dark'], ['light', 'Light']])),
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Animations'), h('small', {}, 'Choose Reduced for less movement on the screen')), seg('motion', [['full', 'Full'], ['reduced', 'Reduced']]))),
-      h('div', { class: 'set-section' }, h('h4', {}, 'Saving'),
-        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Where to save new files'), h('small', { id: 'set-dest' }, state.settings.outputMode === 'custom' && state.settings.outputDir ? state.settings.outputDir : 'Next to the original file')),
-          h('button', { class: 'btn sm', onclick: async () => { await changeDest(); $('#set-dest').textContent = state.settings.outputMode === 'custom' ? state.settings.outputDir : 'Next to the original file'; } }, 'Change')),
-        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, "Show the file when it's done"), h('small', {}, 'Opens the folder automatically')), sw('openWhenDone')),
-        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Notify me when done'), h('small', {}, 'A system notification if Morph is in the background')), sw('notify')),
-        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Jobs at the same time'), h('small', {}, 'Higher is faster on computers with many processor cores')), seg('concurrency', [[1, '1'], [2, '2'], [3, '3']]))),
       h('div', { class: 'set-section' }, h('h4', {}, 'Engines'),
         !eng.ok ? installCard('ffmpeg', () => { topModal().close(); setTimeout(openSettings, 260); }) : null,
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, eng.ok ? 'FFmpeg is ready' : 'FFmpeg was not found'), engineInfo),
@@ -1843,6 +1840,12 @@
             h('button', { class: 'btn sm', onclick: async () => { state.engine = await api.chooseFfmpeg(); renderEngine(); topModal().close(); setTimeout(openSettings, 260); } }, 'Choose…'),
             state.settings.ffmpegPath ? h('button', { class: 'btn sm', onclick: async () => { state.engine = await api.resetFfmpeg(); renderEngine(); topModal().close(); setTimeout(openSettings, 260); } }, 'Automatic') : null)),
         ytdlpRow()),
+      h('div', { class: 'set-section' }, h('h4', {}, 'Saving'),
+        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Where to save new files'), h('small', { id: 'set-dest' }, state.settings.outputMode === 'custom' && state.settings.outputDir ? state.settings.outputDir : 'Next to the original file')),
+          h('button', { class: 'btn sm', onclick: async () => { await changeDest(); $('#set-dest').textContent = state.settings.outputMode === 'custom' ? state.settings.outputDir : 'Next to the original file'; } }, 'Change')),
+        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, "Show the file when it's done"), h('small', {}, 'Opens the folder automatically')), sw('openWhenDone')),
+        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Notify me when done'), h('small', {}, 'A system notification if Morph is in the background')), sw('notify')),
+        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Jobs at the same time'), h('small', {}, 'Higher is faster on computers with many processor cores')), seg('concurrency', [[1, '1'], [2, '2'], [3, '3']]))),
       h('div', { class: 'set-section' }, h('h4', {}, 'About'),
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, `Morph ${state.settings.appVersion || ''}`), h('small', {}, 'Free & open source. Made with FFmpeg, Electron and ', icon('heart')))),
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('small', {}, 'Tip: press / to search tools, Esc to go back, Space to play the preview.')))));
