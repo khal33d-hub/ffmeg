@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light" data-look="plain">
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
@@ -9,16 +9,13 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="aurora" aria-hidden="true"><span class="b1"></span><span class="b2"></span><span class="b3"></span></div>
-  <div class="grain" aria-hidden="true"></div>
-
   <header class="titlebar">
     <div class="brand">
-      <span class="brand-logo" id="brand-logo"></span>
+      <span class="brand-mark" aria-hidden="true"></span>
       <span class="brand-name">Morph</span>
+      <span class="brand-ver" id="brand-ver"></span>
     </div>
     <div class="titlebar-actions">
-      <button class="pill engine-pill" id="engine-pill" title="FFmpeg engine"></button>
       <button class="activity-btn" id="activity-btn" title="Your jobs: progress and finished files">
         <span class="act-ic">
           <svg class="ring" viewBox="0 0 36 36"><circle class="ring-bg" cx="18" cy="18" r="15"/><circle class="ring-fg" cx="18" cy="18" r="15"/></svg>
@@ -36,22 +33,26 @@
     <!-- HOME -->
     <section class="view" id="view-home">
       <div class="home-inner">
-        <div class="hero">
-          <p class="eyebrow" id="greeting">Hello</p>
-          <h1>What would you like to <span class="grad-text" id="hero-word">create</span>?</h1>
-          <p class="sub">Drop a video, song or photo anywhere, or pick a tool below. No command line, no jargon.</p>
+        <div class="home-top">
+          <div class="home-intro">
+            <h1>Drop a file anywhere on this page, <em>or pick a tool below.</em></h1>
+            <p class="sub">Video, audio and pictures. Nothing leaves your computer.</p>
+          </div>
           <div class="search">
             <span class="search-ico"></span>
-            <input id="search" type="text" placeholder="Try &quot;make smaller&quot;, &quot;mp3&quot;, &quot;cut&quot;, &quot;gif&quot;…" autocomplete="off" spellcheck="false" />
+            <span class="search-prompt" aria-hidden="true">&gt;</span>
+            <input id="search" type="text" placeholder="Find a tool: compress, gif, mp3, rotate" aria-label="Find a tool" autocomplete="off" spellcheck="false" />
             <kbd>/</kbd>
+          </div>
+          <div class="home-acts">
+            <span class="home-drop-label">Drop files or</span>
+            <button class="btn primary" id="home-open">Choose a file</button>
+            <button class="link-btn" id="home-link">Paste a link</button>
           </div>
         </div>
         <div class="ready-bar" id="ready-bar" hidden></div>
-        <nav class="chips" id="categories"></nav>
         <div class="tool-grid" id="tool-grid"></div>
-        <footer class="home-foot">
-          Powered by <b>FFmpeg</b> · Your files never leave this computer
-        </footer>
+        <div class="home-recent" id="home-recent" hidden></div>
       </div>
     </section>
 
@@ -87,7 +88,6 @@
             </details>
             <button class="btn-primary big" id="start-btn" disabled>
               <span class="btn-label" id="start-label">Add a file to start</span>
-              <span class="btn-shine"></span>
             </button>
           </div>
         </div>
@@ -97,7 +97,7 @@
 
   <aside class="drawer" id="activity" aria-hidden="true">
     <div class="drawer-head">
-      <h3>Activity</h3>
+      <h3>Jobs</h3>
       <div class="drawer-actions">
         <button class="link-btn" id="clear-jobs">Clear finished</button>
         <button class="icon-btn" id="close-activity" title="Close"></button>
@@ -112,13 +112,19 @@
 
   <div class="drop-overlay" id="drop-overlay">
     <div class="drop-card">
-      <div class="drop-orb"><span class="drop-ico"></span></div>
+      <span class="drop-ico"></span>
       <h2>Drop to add</h2>
-      <p id="drop-hint">Videos, audio and images are all welcome</p>
+      <p id="drop-hint">Video, audio and images</p>
     </div>
   </div>
 
-  <canvas id="confetti"></canvas>
+  <footer class="statusbar" id="statusbar">
+    <button class="engine-pill" id="engine-pill" title="FFmpeg"></button>
+    <span class="sb-item" id="sb-queue"></span>
+    <span class="sb-item" id="sb-dest"></span>
+    <span class="sb-sp"></span>
+    <span class="sb-item">Files stay on this computer</span>
+  </footer>
 
   <script src="icons.js"></script>
   <script src="app.js"></script>

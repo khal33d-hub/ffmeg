@@ -19,7 +19,7 @@ Convert, compress, trim and edit video, audio and images, or save videos from Ti
 </h3>
 
 <p align="center">
-  <img src="docs/home.png" alt="Morph home screen" width="820" />
+  <img src="docs/home.png" alt="Morph home screen in the Plain design" width="820" />
 </p>
 
 ---
@@ -51,22 +51,27 @@ Drop a file in, pick a tool, choose your options and press the big button.
 | Media Info | See the resolution, length, codecs, bitrate and every track, in plain words. |
 | Custom Command | Write your own FFmpeg options with `{input}` and `{output}` placeholders, or start from a recipe. |
 
-Tabs on the home screen make the list shorter: All, Essentials, Audio, Video, Edit, Create and Pro.
+The home screen puts the tools in four groups: Everyday, Sound, Picture, and Make and more. Type in the search box, or press `/`, to find a tool by name.
 
 Other features:
 
 - Add 50 files and process them all in one go.
 - See the time left, the speed and a progress bar on the taskbar or dock.
 - Each tool shows the exact FFmpeg command it will run, so you can learn FFmpeg from it.
-- Choose a dark or light theme, and reduce the animations if you want.
+- Choose one of two designs in Settings. **Plain** is the default: calm, with a numbered list of tools. **Control panel** shows all 20 tools as tiles on one screen, for people who already know video editing.
+- Each design has a light and a dark theme. You can also reduce the animations.
 - Drag and drop files anywhere in the window.
 - Your files stay on your computer. Morph does not upload them.
 - Get a notification when a long job finishes in the background.
 - If FFmpeg or yt-dlp is missing, Morph installs it with one click. See [one-click setup](#one-click-setup-of-ffmpeg-and-yt-dlp).
 
 <p align="center">
-  <img src="docs/trim.png" alt="Trim tool" width="49%" />
-  <img src="docs/resize-light.png" alt="Resize tool in light theme" width="49%" />
+  <img src="docs/home-panel.png" alt="Home screen in the Control panel design" width="49%" />
+  <img src="docs/compress-panel-dark.png" alt="Compress tool in the Control panel design, dark theme" width="49%" />
+</p>
+<p align="center">
+  <img src="docs/trim.png" alt="Trim tool in the Plain design" width="49%" />
+  <img src="docs/effects.png" alt="Effects Lab in the Plain design" width="49%" />
 </p>
 
 ### Effects Lab: every FFmpeg effect

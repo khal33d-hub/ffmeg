@@ -18,6 +18,7 @@ const DEV = process.argv.includes('--dev');
 /* ---------------- settings ---------------- */
 const DEFAULTS = {
   theme: 'system', // system | dark | light
+  look: 'plain', // plain | panel: the two designs of the app
   motion: 'full', // full | reduced
   outputMode: 'same', // same | custom
   outputDir: '',
@@ -44,8 +45,9 @@ function saveSettings() {
 
 /* ---------------- window ---------------- */
 let win;
-const DARK_BG = '#0b0b12';
-const LIGHT_BG = '#f5f5fa';
+// Window colour before the page loads: the same as the page background of each design.
+const BACKGROUNDS = { plain: { dark: '#191714', light: '#f6f2ea' }, panel: { dark: '#121212', light: '#e7e7e4' } };
+const windowBackground = () => (BACKGROUNDS[settings.look] || BACKGROUNDS.plain)[isDark() ? 'dark' : 'light'];
 
 function isDark() {
   return settings.theme === 'dark' || (settings.theme === 'system' && nativeTheme.shouldUseDarkColors);
@@ -53,8 +55,8 @@ function isDark() {
 
 function overlayColors() {
   return isDark()
-    ? { color: '#00000000', symbolColor: '#d6d6e6', height: 46 }
-    : { color: '#00000000', symbolColor: '#2b2b3a', height: 46 };
+    ? { color: '#00000000', symbolColor: '#e6e1d6', height: 46 }
+    : { color: '#00000000', symbolColor: '#1b1a17', height: 46 };
 }
 
 function createWindow() {
@@ -64,7 +66,7 @@ function createWindow() {
     minWidth: 980,
     minHeight: 660,
     show: false,
-    backgroundColor: isDark() ? DARK_BG : LIGHT_BG,
+    backgroundColor: windowBackground(),
     title: 'Morph',
     titleBarStyle: 'hidden',
     ...(IS_MAC ? { trafficLightPosition: { x: 18, y: 16 } } : { titleBarOverlay: overlayColors() }),
@@ -153,6 +155,7 @@ const FILTERS = {
  */
 const SETTING_RULES = {
   theme: (v) => ['system', 'dark', 'light'].includes(v),
+  look: (v) => ['plain', 'panel'].includes(v),
   motion: (v) => ['full', 'reduced'].includes(v),
   outputMode: (v) => ['same', 'custom'].includes(v),
   outputDir: (v) => typeof v === 'string' && (v === '' || path.isAbsolute(v)),
@@ -272,6 +275,7 @@ function registerIpc() {
       nativeTheme.themeSource = settings.theme;
       if (!IS_MAC && win) try { win.setTitleBarOverlay(overlayColors()); } catch { /* older platforms */ }
     }
+    if ((patch.theme || patch.look) && win) win.setBackgroundColor(windowBackground());
     if (patch.concurrency) queue.concurrency = Math.max(1, Math.min(4, Number(settings.concurrency) || 1));
     if (settings.ffmpegPath !== before) await engine.resolve(settings.ffmpegPath);
     return { ...settings, engine: engine.info() };

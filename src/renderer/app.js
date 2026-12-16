@@ -80,13 +80,11 @@
     files: [], // { id, path, name, info, thumb, error, loading }
     links: [], // { id, url, info, loading, warn } for the Download tool
     selected: 0,
-    category: 'All',
     search: '',
     settings: {},
     engine: null,
     jobs: new Map(),
     media: null, // current <video>/<audio> in the preview
-    batch: new Set(), // job ids from the latest start, for the celebration
   };
   let fileSeq = 1;
 
@@ -96,7 +94,6 @@
   async function init() {
     document.documentElement.classList.add('platform-' + api.platform);
     document.body.classList.add('platform-' + api.platform);
-    $('#brand-logo').innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">${window.ICONS.logo}</svg>`;
     setIcon($('.activity-ico'), 'activity');
     setIcon($('#settings-btn'), 'sliders');
     setIcon($('#back-btn .back-ico'), 'back');
@@ -115,15 +112,16 @@
     applyTheme();
     applyMotion();
     renderEngine();
-    renderGreeting();
-    renderCategories();
+    $('#brand-ver').textContent = settings.appVersion ? `v${settings.appVersion}` : '';
     renderHome();
+    renderStatus();
     showView('home', true);
     bindGlobal();
     api.onJob(onJobUpdate);
     api.onInstall(onInstallProgress);
     api.onEngine((e) => { state.engine = e; renderEngine(); if (currentView === 'tool') updateStart(); });
     (await api.jobs()).forEach(onJobUpdate);
+    renderRecent();
     if (!engine.ok) setTimeout(openSetupModal, 500);
     // Read the Lab's effect list in the background so home search can find effects.
     loadCatalog().then(() => { if (state.search) renderHome(); });
@@ -138,19 +136,24 @@
   function applyTheme() {
     const t = resolvedTheme();
     document.documentElement.dataset.theme = t;
+    document.documentElement.dataset.look = look();
     setIcon($('#theme-btn'), t === 'dark' ? 'sun' : 'moon');
   }
   mq.addEventListener('change', applyTheme);
+  /** The app has two designs: 'plain' (the default) and 'panel' (Control panel). */
+  const look = () => (state.settings.look === 'panel' ? 'panel' : 'plain');
   function applyMotion() { document.documentElement.dataset.motion = state.settings.motion || 'full'; }
-  const reducedMotion = () => state.settings.motion === 'reduced' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   async function setSetting(patch) {
     const r = await api.setSettings(patch);
     state.settings = { ...state.settings, ...r };
     if (r.engine) { state.engine = r.engine; renderEngine(); }
+    const lookChanged = 'look' in patch;
     applyTheme();
     applyMotion();
     renderDest();
+    renderStatus();
+    if (lookChanged) renderHome();
     return r;
   }
 
@@ -160,7 +163,7 @@
     const pill = $('#engine-pill');
     // Quiet when all is well; only speaks up (red) when something needs setting up.
     pill.classList.toggle('bad', !e.ok);
-    pill.replaceChildren(h('span', { class: 'dot' }), e.ok ? 'Ready' : 'Setup needed');
+    pill.replaceChildren(h('span', { class: 'dot' }), e.ok ? `FFmpeg ${e.version || ''} is ready` : 'FFmpeg is not set up. Click here.');
     if (lab.engineKey !== e.ffmpeg) { lab.engineKey = e.ffmpeg; lab.catalog = null; lab.byName = null; lab.help = {}; }
     pill.title = e.ok ? `Everything's ready. Using FFmpeg ${e.version || ''}\n${e.ffmpeg}` : 'Morph needs FFmpeg to work. Click to set it up.';
   }
@@ -185,32 +188,6 @@
   /* =========================================================
      Home
      ========================================================= */
-  function renderGreeting() {
-    const hr = new Date().getHours();
-    $('#greeting').textContent = hr < 5 ? 'Working late?' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
-    const words = ['create', 'convert', 'shrink', 'trim', 'share', 'fix', 'remix'];
-    let i = 0;
-    const el = $('#hero-word');
-    setInterval(() => {
-      if (document.hidden || currentView !== 'home' || reducedMotion()) return;
-      i = (i + 1) % words.length;
-      el.textContent = words[i];
-      el.classList.remove('swap');
-      void el.offsetWidth;
-      el.classList.add('swap');
-    }, 2600);
-  }
-
-  function renderCategories() {
-    // Fixed order for the tab bar; any new category a tool introduces is added at the end.
-    const ORDER = ['All', 'Essentials', 'Audio', 'Video', 'Edit', 'Create', 'Pro'];
-    const cats = [...new Set([...ORDER, ...state.tools.map((t) => t.category)])].filter((c) => c === 'All' || state.tools.some((t) => t.category === c));
-    $('#categories').replaceChildren(...cats.map((c) => h('button', {
-      class: 'chip' + (c === state.category ? ' active' : ''),
-      onclick: () => { state.category = c; renderCategories(); renderHome(); },
-    }, c)));
-  }
-
   /** The few tools most people want for each kind of file. Only these get "Suggested". */
   const TOP_TOOLS = {
     video: ['compress', 'trim', 'convert', 'extract-audio'],
@@ -222,45 +199,93 @@
     return new Set(state.files.filter((f) => f.info).map((f) => f.info.kind));
   }
 
+  /** Home screen groups, in reading order. The numbers on the home screen follow this order. */
+  const HOME_GROUPS = [
+    ['Everyday', ['convert', 'compress', 'trim', 'download', 'merge']],
+    ['Sound', ['extract-audio', 'audio-fix', 'audio-effects', 'add-music']],
+    ['Picture', ['resize', 'rotate', 'speed', 'effects', 'subtitles', 'watermark']],
+    ['Make and more', ['gif', 'frames', 'lab', 'info', 'custom']],
+  ];
+  /** Short technical hints. The Control panel design shows these in place of the tagline. */
+  const HINTS = {
+    convert: 'mp4 mov mkv mp3 png', compress: 'smaller file size', trim: 'start to end', download: 'from a link', merge: '2 or more clips',
+    'extract-audio': 'mp3 m4a wav flac', 'audio-fix': 'volume, noise, mute', 'audio-effects': 'fade, bass, echo', 'add-music': 'song under video',
+    resize: '1080p 720p 9:16 1:1', rotate: '90° 180° mirror', speed: '0.25× to 8×', effects: 'colour, blur, fade', subtitles: 'burn in or add track', watermark: 'logo or text',
+    gif: 'from a clip', frames: 'jpg png', lab: 'every ffmpeg filter', info: 'codecs, streams', custom: 'your own command',
+  };
+  /** The tools most people open first. The Control panel design marks them. */
+  const FIRST_TOOLS = ['convert', 'compress', 'trim'];
+
+  function toolMatches(t, q) {
+    if (!q) return true;
+    const hay = `${t.name} ${t.tagline} ${t.description} ${(t.keywords || []).join(' ')}`.toLowerCase();
+    if (q.split(/\s+/).every((w) => hay.includes(w))) return true;
+    // The Lab also shows up when the words match one of its effects.
+    return t.lab && labSearch(q).length > 0;
+  }
+
   function renderHome() {
     const q = state.search.trim().toLowerCase();
     const kinds = readyKinds();
-    const list = state.tools.filter((t) => {
-      if (state.category !== 'All' && t.category !== state.category && !(t.also || []).includes(state.category)) return false;
-      if (!q) return true;
-      const hay = `${t.name} ${t.tagline} ${t.description} ${(t.keywords || []).join(' ')}`.toLowerCase();
-      if (q.split(/\s+/).every((w) => hay.includes(w))) return true;
-      // The Lab also shows up when the words match one of its effects.
-      return t.lab && labSearch(q).length > 0;
-    });
+    const byId = new Map(state.tools.map((t) => [t.id, t]));
+    const placed = new Set(HOME_GROUPS.flatMap(([, ids]) => ids));
+    const extra = state.tools.filter((t) => !placed.has(t.id));
+    const panel = look() === 'panel';
     const grid = $('#tool-grid');
-    // Category captions only help while searching (otherwise the chips above say it).
     grid.classList.toggle('searching', !!q);
-    $('#view-home').classList.toggle('compact', !!state.settings.returning);
-    if (!list.length) {
+    let n = 0;
+    const groups = [];
+    HOME_GROUPS.forEach(([name, ids], gi) => {
+      const tools = ids.map((id) => byId.get(id)).filter(Boolean).concat(gi === HOME_GROUPS.length - 1 ? extra : []);
+      const items = [];
+      for (const t of tools) {
+        n++;
+        if (!toolMatches(t, q)) continue;
+        const fits = t.accepts.some((k) => kinds.has(k));
+        const suggested = fits && [...kinds].some((k) => (TOP_TOOLS[k] || []).includes(t.id));
+        const tagline = t.lab && q ? labTagline(q) || t.tagline : t.tagline;
+        items.push(h('li', {}, h('button', {
+          class: 'tool-card' + (FIRST_TOOLS.includes(t.id) ? ' first' : '') + (suggested ? ' suggested' : '') + (kinds.size && !fits ? ' dim' : ''),
+          dataset: { id: t.id },
+          onclick: () => (t.lab && q && labSearch(q).length ? openLab({ q: state.search.trim() }) : openTool(t.id)),
+        },
+        h('span', { class: 'no' }, panel ? String(n).padStart(2, '0') : String(n)),
+        h('span', { class: 'tool-ic' }, icon(t.icon)),
+        h('span', { class: 'tool-t' },
+          h('b', {}, t.name),
+          h('span', { class: 'tagline' }, tagline),
+          h('span', { class: 'hint' }, HINTS[t.id] || t.tagline)),
+        suggested ? h('span', { class: 'sugg' }, 'Suggested') : null)));
+      }
+      if (items.length) groups.push(h('section', { class: 'tool-group' }, h('h2', {}, name), h('ol', {}, items)));
+    });
+    if (!groups.length) {
       grid.replaceChildren(h('div', { class: 'empty' }, h('b', {}, 'No tool matches that'), 'Try a simpler word like "video", "audio" or "smaller". Or use ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); openTool('custom'); } }, 'Custom Command'), '.'));
       return;
     }
-    grid.replaceChildren(...list.map((t, i) => {
-      const fits = t.accepts.some((k) => kinds.has(k));
-      const suggested = fits && [...kinds].some((k) => (TOP_TOOLS[k] || []).includes(t.id));
-      const card = h('button', {
-        class: 'tool-card' + (suggested ? ' suggested' : '') + (kinds.size && !fits ? ' dim' : ''),
-        style: { '--c': t.color, '--i': i },
-        onclick: () => (t.lab && q && labSearch(q).length ? openLab({ q: state.search.trim() }) : openTool(t.id)),
-        onmousemove: (e) => {
-          const r = card.getBoundingClientRect();
-          card.style.setProperty('--mx', `${e.clientX - r.left}px`);
-          card.style.setProperty('--my', `${e.clientY - r.top}px`);
-        },
-      },
-      h('div', { class: 'tool-ic' }, icon(t.icon)),
-      icon('arrow', 'go'),
-      h('h3', {}, t.name),
-      h('p', {}, t.lab && q ? labTagline(q) || t.tagline : t.tagline),
-      h('div', { class: 'cat' }, t.category));
-      return card;
-    }));
+    grid.replaceChildren(...groups);
+  }
+
+  /** The last finished files, under the tools on the home screen. */
+  function renderRecent() {
+    const box = $('#home-recent');
+    const done = [...state.jobs.values()].filter((j) => j.status === 'done' && j.output)
+      .sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0)).slice(0, 3);
+    box.hidden = !done.length;
+    if (!done.length) return;
+    box.replaceChildren(h('h3', {}, 'Recent'), h('ul', {}, done.map((j) => h('li', {},
+      h('button', { class: 'recent-item', title: 'Show in folder', onclick: () => api.reveal(j.output) },
+        h('b', {}, baseName(j.output)),
+        h('small', {}, `${j.toolName}, ${fmtBytes(j.outputSize)}`))))));
+  }
+
+  /** The bar at the bottom of the window: FFmpeg, jobs, and where files are saved. */
+  function renderStatus() {
+    const s = state.settings;
+    const active = [...state.jobs.values()].filter((j) => j.status === 'running' || j.status === 'queued').length;
+    $('#sb-queue').textContent = active ? `${active} job${active > 1 ? 's' : ''} running` : 'No jobs running';
+    $('#sb-dest').textContent = s.outputMode === 'custom' && s.outputDir ? `Saving to ${baseName(s.outputDir)}` : 'Saving next to the original file';
+    $('#sb-dest').title = s.outputMode === 'custom' ? s.outputDir || '' : '';
   }
 
   function labTagline(q) {
@@ -313,9 +338,7 @@
     if (tool.lab) state.opts.chain = lab.chain;
     state.selected = 0;
     const view = $('#view-tool');
-    view.style.setProperty('--c', tool.color);
     $('#tool-icon').replaceChildren(icon(tool.icon));
-    $('#tool-icon').style.setProperty('--c', tool.color);
     $('#tool-name').textContent = tool.name;
     $('#tool-desc').textContent = tool.description;
     // restart the icon pop animation
@@ -636,7 +659,6 @@
     repaintInstall(what);
     if (r.ok) {
       toast(what === 'ytdlp' ? 'Ready. Paste a link to start.' : `FFmpeg ${r.engine.version} is ready`, 'check', 'ok');
-      confetti();
       onDone && onDone();
       // Links pasted before setup can now show their title and thumbnail.
       if (r.engine.ytdlp && r.engine.ytdlp.ok) state.links.filter((l) => !l.info && !l.loading).forEach(loadLinkInfo);
@@ -673,7 +695,6 @@
     previewFor = key;
     stopMedia();
     pv.className = 'preview show' + (f.info.kind === 'audio' ? ' audio' : '');
-    pv.style.setProperty('--c', state.tool.color);
     const badge = h('div', { class: 'pv-badge' }, f.info.kind === 'image' ? `${f.info.width}×${f.info.height}` : `${f.info.kind === 'audio' ? 'Audio' : 'Video'} · ${fmtDur(f.info.duration)}`);
 
     // The frame takes the picture's own shape, so there are no black bars around it.
@@ -766,7 +787,6 @@
   function renderOptions() {
     const t = state.tool;
     const box = $('#options');
-    box.style.setProperty('--c', t.color);
     if (t.infoOnly) { renderInfo(box); return; }
     if (t.lab) { renderLabRight(); schedulePreview(); return; }
     initDefaultsForFile();
@@ -1167,7 +1187,6 @@
     }
     try {
       const ids = await api.start(t.id, inputs, JSON.parse(JSON.stringify(state.opts)));
-      state.batch = new Set(ids);
       toast(ids.length > 1 ? `${ids.length} jobs started` : 'Working on it…', 'zap');
       openDrawer();
     } catch (e) {
@@ -1199,7 +1218,6 @@
      ========================================================= */
   const lab = { catalog: null, byName: null, loading: null, tab: 'audio', q: '', open: {}, sel: null, help: {}, chain: [], showAll: {}, out: null, busy: false, menu: false };
   let labSeq = 1;
-  const GROUP_COLORS = { volume: '#34d399', sliders: '#60a5fa', wave: '#a78bfa', gauge: '#fbbf24', zap: '#f472b6', headphones: '#22d3ee', sparkles: '#fb923c', info: '#94a3b8', code: '#94a3b8', sun: '#fbbf24', crop: '#34d399', stamp: '#f472b6', layers: '#22d3ee', heart: '#fb7185', music: '#2dd4bf', image: '#60a5fa' };
 
   function loadCatalog() {
     if (lab.catalog) return Promise.resolve(lab.catalog);
@@ -1311,7 +1329,7 @@
   function labItem(it, showWhere) {
     const inChain = chain().some((s) => s.name === it.name);
     return h('button', {
-      class: 'lab-item' + (inChain ? ' added' : ''), title: it.ff, style: { '--gc': GROUP_COLORS[it.icon] || '#a78bfa' },
+      class: 'lab-item' + (inChain ? ' added' : ''), title: it.ff,
       onclick: () => addEffect(it.name),
     },
     h('span', { class: 'add' }, icon(inChain ? 'check' : 'plus')),
@@ -1335,7 +1353,7 @@
     box.replaceChildren(...tab.groups.map((g) => {
       const key = `${tab.id}.${g.id}`;
       const open = !!lab.open[key];
-      return h('div', { class: 'lab-group' + (open ? ' open' : ''), style: { '--gc': GROUP_COLORS[g.icon] || '#a78bfa' } },
+      return h('div', { class: 'lab-group' + (open ? ' open' : '') },
         h('button', { class: 'lab-gh', 'aria-expanded': String(open), onclick: () => { lab.open[key] = !lab.open[key]; renderLabList(); } },
           h('span', { class: 'gi' }, icon(g.icon)), h('span', {}, g.label), h('span', { class: 'n' }, g.items.length), icon('chevron', 'chev')),
         open ? h('div', { class: 'lab-items' }, g.items.map((it) => labItem(it))) : null);
@@ -1662,25 +1680,17 @@
     state.jobs.set(job.id, job);
     renderJob(job);
     updateActivityButton();
+    renderStatus();
+    if (prev && prev.status !== job.status && job.status === 'done') renderRecent();
     if (prev && prev.status !== job.status) {
       if (job.status === 'done') {
         if (!state.settings.returning) setSetting({ returning: true });
         if (!$('#activity').classList.contains('open')) {
           toast(`${baseName(job.output)} is ready`, 'check', 'ok', { label: 'Show', fn: () => api.reveal(job.output) });
         }
-        maybeCelebrate();
       } else if (job.status === 'error') {
         toast(`${job.name}: ${job.error}`, 'alert', 'err', { label: 'Details', fn: openDrawer });
       }
-    }
-  }
-
-  function maybeCelebrate() {
-    if (!state.batch.size) return;
-    const all = [...state.batch].map((id) => state.jobs.get(id)).filter(Boolean);
-    if (all.every((j) => ['done', 'error', 'cancelled'].includes(j.status))) {
-      if (all.some((j) => j.status === 'done')) confetti();
-      state.batch = new Set();
     }
   }
 
@@ -1712,7 +1722,7 @@
     let el = list.querySelector(`.job[data-id="${job.id}"]`);
     if (!el) {
       list.querySelector('.jobs-empty')?.remove();
-      el = h('div', { class: 'job', dataset: { id: job.id }, style: { '--c': job.color } });
+      el = h('div', { class: 'job', dataset: { id: job.id } });
       // newest first
       const after = [...list.children].find((c) => Number(c.dataset.id) < job.id);
       after ? list.insertBefore(el, after) : list.append(el);
@@ -1764,7 +1774,7 @@
       return;
     }
     el.classList.toggle('was-indet', indeterminate);
-    el.replaceChildren(...parts);
+    el.replaceChildren(...parts.filter(Boolean));
   }
 
   /* =========================================================
@@ -1817,6 +1827,7 @@
       h('div', { class: 'modal-head' }, h('div', {}, h('h2', {}, 'Settings'), h('p', { class: 'lead' }, 'Change how Morph looks and where it saves files.')),
         h('button', { class: 'icon-btn', onclick: () => topModal().close() }, icon('x'))),
       h('div', { class: 'set-section' }, h('h4', {}, 'Appearance'),
+        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Design'), h('small', {}, 'Plain is simple and calm. Control panel shows all tools on one screen.')), seg('look', [['plain', 'Plain'], ['panel', 'Control panel']])),
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Theme')), seg('theme', [['system', 'Auto'], ['dark', 'Dark'], ['light', 'Light']])),
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Animations'), h('small', {}, 'Choose Reduced for less movement on the screen')), seg('motion', [['full', 'Full'], ['reduced', 'Reduced']]))),
       h('div', { class: 'set-section' }, h('h4', {}, 'Saving'),
@@ -1852,13 +1863,13 @@
         h('li', {}, 'Or download it from ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); api.external('https://ffmpeg.org/download.html'); } }, 'ffmpeg.org'), ' and point Morph to the ffmpeg file.'),
         h('li', {}, 'Then click ', h('b', {}, 'Check again'), '.')),
       h('div', { style: { display: 'flex', gap: '8px', marginTop: '18px' } },
-        h('button', { class: 'btn accent', onclick: async () => { state.engine = await api.redetect(); renderEngine(); if (state.engine.ok) { topModal().close(); toast(`Found FFmpeg ${state.engine.version}`, 'check', 'ok'); confetti(); updateStart(); } else toast('Still not found', 'alert', 'err'); } }, icon('zap'), 'Check again'),
+        h('button', { class: 'btn accent', onclick: async () => { state.engine = await api.redetect(); renderEngine(); if (state.engine.ok) { topModal().close(); toast(`Found FFmpeg ${state.engine.version}`, 'check', 'ok'); updateStart(); } else toast('Still not found', 'alert', 'err'); } }, icon('zap'), 'Check again'),
         h('button', { class: 'btn', onclick: async () => { state.engine = await api.chooseFfmpeg(); renderEngine(); if (state.engine.ok) { topModal().close(); toast('FFmpeg connected', 'check', 'ok'); updateStart(); } } }, icon('folder'), 'Locate ffmpeg…')));
     modal(content);
   }
 
   /* =========================================================
-     Toasts & confetti
+     Toasts
      ========================================================= */
   function toast(msg, ic = 'info', kind = '', action) {
     const el = h('div', { class: `toast ${kind}` }, icon(ic), h('span', {}, msg),
@@ -1867,37 +1878,6 @@
     const dismiss = () => { el.classList.add('out'); setTimeout(() => el.remove(), 300); };
     setTimeout(dismiss, action ? 5200 : 2800);
     while ($('#toasts').children.length > 4) $('#toasts').firstChild.remove();
-  }
-
-  function confetti() {
-    if (reducedMotion()) return;
-    const c = $('#confetti');
-    const ctx = c.getContext('2d');
-    const dpr = window.devicePixelRatio || 1;
-    c.width = innerWidth * dpr; c.height = innerHeight * dpr;
-    ctx.scale(dpr, dpr);
-    const colors = ['#8b6cff', '#c056ff', '#ff6a9a', '#ffd166', '#34d399', '#60a5fa'];
-    const parts = Array.from({ length: 140 }, () => ({
-      x: innerWidth / 2 + (Math.random() - 0.5) * 200, y: innerHeight * 0.62,
-      vx: (Math.random() - 0.5) * 16, vy: -Math.random() * 16 - 7,
-      r: Math.random() * 6 + 4, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.35,
-      c: colors[(Math.random() * colors.length) | 0], shape: Math.random() > 0.5 ? 1 : 0, life: 0,
-    }));
-    let frame = 0;
-    const step = () => {
-      ctx.clearRect(0, 0, innerWidth, innerHeight);
-      parts.forEach((p) => {
-        p.vy += 0.38; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.life++;
-        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
-        ctx.globalAlpha = Math.max(0, 1 - p.life / 130);
-        ctx.fillStyle = p.c;
-        if (p.shape) ctx.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2);
-        else { ctx.beginPath(); ctx.arc(0, 0, p.r / 2.4, 0, Math.PI * 2); ctx.fill(); }
-        ctx.restore();
-      });
-      if (++frame < 140) requestAnimationFrame(step); else ctx.clearRect(0, 0, innerWidth, innerHeight);
-    };
-    requestAnimationFrame(step);
   }
 
   /* =========================================================
@@ -1910,6 +1890,11 @@
       if (e.key === 'Escape') { e.target.value = ''; state.search = ''; renderHome(); e.target.blur(); }
     });
     $('#back-btn').addEventListener('click', goHome);
+    $('#home-open').addEventListener('click', async () => {
+      const paths = await api.pickFiles({ kind: 'media', multiple: true });
+      if (paths.length) addFiles(paths);
+    });
+    $('#home-link').addEventListener('click', () => openTool('download'));
     $('#start-btn').addEventListener('click', start);
     $('#dest-change').addEventListener('click', changeDest);
     $('#cmd-copy').addEventListener('click', () => { navigator.clipboard.writeText($('#cmd-text').textContent); toast('Command copied', 'copy'); });
@@ -1922,12 +1907,13 @@
       $('#job-list').replaceChildren();
       renderJobs();
       updateActivityButton();
+      renderStatus();
+      renderRecent();
     });
     $('#settings-btn').addEventListener('click', openSettings);
     $('#engine-pill').addEventListener('click', () => (state.engine.ok ? openSettings() : openSetupModal()));
     $('#theme-btn').addEventListener('click', async () => {
       const next = resolvedTheme() === 'dark' ? 'light' : 'dark';
-      document.documentElement.classList.add('theme-anim');
       await setSetting({ theme: next });
     });
 
@@ -1939,7 +1925,7 @@
       if (!isFiles(e)) return;
       e.preventDefault();
       depth++;
-      $('#drop-hint').textContent = currentView === 'tool' ? `Add to ${state.tool.name}` : 'You can drop videos, audio and images';
+      $('#drop-hint').textContent = currentView === 'tool' ? `Add to ${state.tool.name}` : 'Video, audio and images';
       overlay.classList.add('show');
     });
     window.addEventListener('dragover', (e) => { if (isFiles(e) || (currentView === 'tool' && isUrlTool())) e.preventDefault(); });
@@ -1960,7 +1946,7 @@
       if (!paths.length) return;
       if (currentView === 'tool' && state.tool.multi === 'none') state.files = [];
       addFiles(paths);
-      if (currentView === 'home') toast(`${paths.length} file${paths.length > 1 ? 's' : ''} added. Pick a tool.`, 'sparkles');
+      if (currentView === 'home') toast(`${paths.length} file${paths.length > 1 ? 's' : ''} added. Pick a tool.`, 'file');
     });
 
     // Paste a link anywhere: on the home screen it opens the Download tool.
