@@ -156,7 +156,7 @@ function killTree(child) {
 async function linkInfo(url) {
   if (!ytdlp.path) throw new Error('yt-dlp is not installed');
   // Accept only web links. "--" stops yt-dlp reading the link as an option (e.g. --exec).
-  if (typeof url !== 'string' || !/^https?:\/\//i.test(url.trim())) throw new Error('That doesn’t look like a web link.');
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url.trim())) throw new Error("That doesn't look like a web link.");
   const out = await collect(ytdlp.path, ['-J', '--no-playlist', '--no-warnings', '--socket-timeout', '20', '--', url.trim()], {
     timeout: 45000, env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
   });
@@ -180,12 +180,12 @@ function friendlyYtdlpError(text) {
     [/HTTP Error 404|not found|does not exist|has been removed|unavailable/i, 'The video was not found. It may have been deleted, or the link is wrong.'],
     [/IP address is blocked|not available in your (country|region)|geo.?restrict/i, 'This website blocks this video in your country or network.'],
     [/HTTP Error 429|rate.?limit|too many requests/i, 'The website is limiting downloads right now. Wait a few minutes and try again.'],
-    [/No video could be found|no video formats|Requested format is not available/i, "There's no video in that post (it might be a photo or text only)."],
+    [/No video could be found|no video formats|Requested format is not available/i, "There's no video in that post. It may be a photo or text only."],
     [/getaddrinfo|Unable to download webpage|timed out|Connection|network/i, "Couldn't reach the website. Check your internet connection."],
     [/ffmpeg.*not (found|installed)/i, 'FFmpeg is needed to finish this download. Set it up in Settings.'],
   ];
   for (const [re, msg] of rules) if (re.test(s)) return msg;
-  return "The download didn't work. Updating yt-dlp in Settings often fixes this, because websites change often.";
+  return "The download didn't work. Websites change often, so update yt-dlp in Settings and try again.";
 }
 
 /**
@@ -344,7 +344,7 @@ function friendlyError(stderr) {
   const rules = [
     [/No such file or directory/i, "One of the files couldn't be found. It may have been moved or renamed."],
     [/Invalid data found when processing input/i, "This file doesn't look like a media file that can be read. It may be damaged."],
-    [/matches no streams|does not contain any stream|Output file .* does not contain any stream/i, "The file doesn't have the kind of content this tool needs (for example, no audio track)."],
+    [/matches no streams|does not contain any stream|Output file .* does not contain any stream/i, "The file doesn't have the kind of content this tool needs, for example an audio track."],
     [/Permission denied/i, "Morph isn't allowed to write to that folder. Try choosing a different save location in Settings."],
     [/No space left on device/i, 'Your disk is full. Free up some space and try again.'],
     [/Unknown encoder|Encoder .* not found/i, "Your copy of FFmpeg doesn't include the encoder needed. Try the bundled FFmpeg in Settings."],

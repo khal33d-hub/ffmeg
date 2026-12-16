@@ -159,7 +159,7 @@
     // Quiet when all is well; only speaks up (red) when something needs setting up.
     pill.classList.toggle('bad', !e.ok);
     pill.replaceChildren(h('span', { class: 'dot' }), e.ok ? 'Ready' : 'Setup needed');
-    pill.title = e.ok ? `Everything’s ready. Using FFmpeg ${e.version || ''}\n${e.ffmpeg}` : 'Morph needs FFmpeg to work. Click to set it up.';
+    pill.title = e.ok ? `Everything's ready. Using FFmpeg ${e.version || ''}\n${e.ffmpeg}` : 'Morph needs FFmpeg to work. Click to set it up.';
   }
 
   /* =========================================================
@@ -184,7 +184,7 @@
      ========================================================= */
   function renderGreeting() {
     const hr = new Date().getHours();
-    $('#greeting').textContent = hr < 5 ? 'Up late? Let’s make something.' : hr < 12 ? 'Good morning ☀️' : hr < 18 ? 'Good afternoon 👋' : 'Good evening 🌙';
+    $('#greeting').textContent = hr < 5 ? 'Working late?' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
     const words = ['create', 'convert', 'shrink', 'trim', 'share', 'fix', 'remix'];
     let i = 0;
     const el = $('#hero-word');
@@ -231,7 +231,7 @@
     grid.classList.toggle('searching', !!q);
     $('#view-home').classList.toggle('compact', !!state.settings.returning);
     if (!list.length) {
-      grid.replaceChildren(h('div', { class: 'empty' }, h('b', {}, 'No tool matches that'), 'Try a simpler word like “video”, “audio” or “smaller”. Or use ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); openTool('custom'); } }, 'Custom Command'), '.'));
+      grid.replaceChildren(h('div', { class: 'empty' }, h('b', {}, 'No tool matches that'), 'Try a simpler word like "video", "audio" or "smaller". Or use ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); openTool('custom'); } }, 'Custom Command'), '.'));
       return;
     }
     grid.replaceChildren(...list.map((t, i) => {
@@ -264,7 +264,7 @@
     const thumbs = state.files.slice(0, 4).map((f) => (f.thumb ? h('img', { src: fileUrl(f.thumb) }) : h('span', { class: 'ph' })));
     bar.replaceChildren(
       h('div', { class: 'thumbs' }, thumbs),
-      h('div', { class: 'txt' }, `${n} file${n > 1 ? 's' : ''} ready`, h('small', {}, 'Pick a tool below — suggested ones are highlighted')),
+      h('div', { class: 'txt' }, `${n} file${n > 1 ? 's' : ''} ready`, h('small', {}, 'Pick a tool below. The suggested tools are highlighted.')),
       h('button', { class: 'icon-btn small', title: 'Clear files', onclick: () => { state.files = []; renderReadyBar(); renderHome(); } }, icon('x')),
     );
   }
@@ -322,7 +322,7 @@
       try {
         f.info = await api.probe(f.path);
       } catch {
-        f.error = 'Can’t read this file';
+        f.error = "Can't read this file";
       }
       f.loading = false;
       if (f.info && f.info.kind === 'unknown') f.error = 'Not a video, audio or image file';
@@ -398,7 +398,7 @@
         h('div', { class: 'dz-inner' },
           h('div', { class: 'dz-orb' }, icon('upload')),
           h('h3', {}, t.multi === 'join' ? 'Drop the files to join' : 'Drop your file here'),
-          h('p', {}, t.multi === 'batch' ? 'or click to browse — add several to do them all at once' : 'or click to browse your computer'),
+          h('p', {}, t.multi === 'batch' ? 'or click to browse. Add several files to do them all at once.' : 'or click to browse your computer'),
           h('div', { class: 'dz-types' }, types)));
       ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, () => dz.classList.add('over')));
       ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, () => dz.classList.remove('over')));
@@ -413,7 +413,7 @@
       let sub;
       if (f.loading) sub = h('span', { class: 'skeleton', style: { display: 'inline-block', width: '140px', height: '10px' } });
       else if (f.error) sub = h('span', { class: 'warn' }, f.error);
-      else if (!ok) sub = h('span', { class: 'warn' }, `This tool doesn’t work with ${f.info.kind} files`);
+      else if (!ok) sub = h('span', { class: 'warn' }, `This tool doesn't work with ${f.info.kind} files`);
       else sub = describe(f.info);
       const row = h('div', {
         class: 'file-row' + (i === state.selected ? ' selected' : '') + (!ok || f.error ? ' bad' : ''),
@@ -475,7 +475,7 @@
   function addLinks(text, quiet) {
     const urls = extractLinks(text).filter((u) => !state.links.some((l) => l.url === u));
     if (!urls.length) {
-      if (!quiet && String(text || '').trim() && !extractLinks(text).length) toast('That doesn’t look like a link. It should start with https://', 'alert', 'err');
+      if (!quiet && String(text || '').trim() && !extractLinks(text).length) toast("That doesn't look like a link. It should start with https://", 'alert', 'err');
       return 0;
     }
     const added = urls.map((url) => ({ id: linkSeq++, url, info: null, loading: !!(state.engine.ytdlp && state.engine.ytdlp.ok) }));
@@ -488,7 +488,7 @@
   async function loadLinkInfo(l) {
     l.loading = true;
     const r = await api.linkInfo(l.url);
-    if (r.ok) { l.info = r; l.warn = null; } else l.warn = 'Couldn’t preview this link, but Morph will still try to download it.';
+    if (r.ok) { l.info = r; l.warn = null; } else l.warn = "Couldn't preview this link, but Morph will still try to download it.";
     l.loading = false;
     if (currentView === 'tool' && isUrlTool()) renderFiles();
   }
@@ -501,7 +501,7 @@
     $('#preview').className = 'preview';
     panel.querySelectorAll('.dropzone, .link-panel').forEach((d) => d.remove());
     const y = state.engine.ytdlp || {};
-    const input = h('textarea', { class: 'input link-input', rows: 2, spellcheck: 'false', placeholder: 'Paste a link here — e.g. https://www.tiktok.com/@user/video/…' });
+    const input = h('textarea', { class: 'input link-input', rows: 2, spellcheck: 'false', placeholder: 'Paste a link here, for example https://www.tiktok.com/@user/video/…' });
     const add = () => { if (addLinks(input.value)) input.value = ''; };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); add(); } });
     input.addEventListener('paste', () => setTimeout(() => { if (addLinks(input.value, true)) input.value = ''; }, 0));
@@ -509,7 +509,7 @@
     const head = h('div', { class: 'link-panel' },
       h('div', { class: 'link-hero' },
         h('div', { class: 'dz-orb small' }, icon('link')),
-        h('div', {}, h('h3', {}, 'Paste a link'), h('p', {}, 'In the app or website tap Share → Copy link, then paste it here. Add as many as you like.'))),
+        h('div', {}, h('h3', {}, 'Paste a link'), h('p', {}, 'In the app or website, tap Share, then Copy link. Paste the link here. You can add as many links as you like.'))),
       h('div', { class: 'link-row' }, input,
         h('div', { class: 'link-btns' },
           h('button', { class: 'btn', title: 'Paste from clipboard', onclick: async () => {
@@ -545,7 +545,7 @@
   const INSTALL_TEXT = {
     ytdlp: {
       title: 'One-time setup: get yt-dlp',
-      body: 'Morph uses yt-dlp, a free open-source helper, to read links from TikTok, X, Instagram and more. About 18 MB from its official GitHub page, checked for safety before use.',
+      body: 'Morph uses yt-dlp, a free open-source helper, to read links from TikTok, X, Instagram and more. It is about 18 MB, from its official GitHub page, and Morph checks it before use.',
       btn: 'Install yt-dlp',
     },
     ffmpeg: {
@@ -561,13 +561,13 @@
     card.paint = () => {
       // The Download tool needs FFmpeg too, so one click gets both when both are missing.
       const both = what === 'ytdlp' && !state.engine.ok;
-      const t = both ? { ...INSTALL_TEXT.ytdlp, title: 'One-time setup: get yt-dlp and FFmpeg', body: 'Morph uses two free, open-source helpers: yt-dlp reads links from TikTok, X, Instagram and more, and FFmpeg builds the final file. About 90 MB in total from their official GitHub pages, checked for safety before use.', btn: 'Install both' } : { ...INSTALL_TEXT[what] };
+      const t = both ? { ...INSTALL_TEXT.ytdlp, title: 'One-time setup: get yt-dlp and FFmpeg', body: 'Morph uses two free, open-source helpers. yt-dlp reads links from TikTok, X, Instagram and more. FFmpeg makes the final file. They are about 90 MB in total, from their official GitHub pages, and Morph checks them before use.', btn: 'Install both' } : { ...INSTALL_TEXT[what] };
       const s = installState[what] || {};
       const pct = s.total ? Math.round((s.received / s.total) * 100) : null;
       // On the Download screen, keep it simple: no program names, same words as the button.
       if (compact) {
         t.title = 'One-time setup: download helper';
-        t.body = `${both ? 'Two free helpers (about 90 MB) are' : 'A free helper (about 18 MB) is'} needed to save videos from websites. Morph sets ${both ? 'them' : 'it'} up when you click “Set up & download”, or you can do it now.`;
+        t.body = `${both ? 'Two free helpers (about 90 MB) are' : 'A free helper (about 18 MB) is'} needed to save videos from websites. Morph sets ${both ? 'them' : 'it'} up when you click "Set up & download", or you can do it now.`;
         t.btn = 'Set up now';
       }
       const msg = s.error ? s.error : s.busy ? `${s.stage || 'Starting…'}${pct != null && s.total ? ` ${pct}%` : ''}` : t.body;
@@ -598,7 +598,7 @@
     renderEngine();
     repaintInstall(what);
     if (r.ok) {
-      toast(what === 'ytdlp' ? 'All set — paste a link!' : `FFmpeg ${r.engine.version} is ready`, 'check', 'ok');
+      toast(what === 'ytdlp' ? 'Ready. Paste a link to start.' : `FFmpeg ${r.engine.version} is ready`, 'check', 'ok');
       confetti();
       onDone && onDone();
       // Links pasted before setup can now show their title and thumbnail.
@@ -906,7 +906,7 @@
 
     const playSel = h('button', { class: 'range-play', onclick: () => {
       const m = state.media; const r = state.opts[f.id];
-      if (!m) return toast('Preview isn’t available for this file, but trimming will still work.', 'info');
+      if (!m) return toast("Preview isn't available for this file, but trimming will still work.", 'info');
       m.dataset.loopSel = '1';
       m.currentTime = r.start;
       m.play().catch(() => {});
@@ -1079,7 +1079,7 @@
     let ok = false;
     if (!state.files.length) label = 'Add a file to start';
     else if (loading) label = 'Reading files…';
-    else if (!n) label = 'These files don’t work with this tool';
+    else if (!n) label = "These files don't work with this tool";
     else if (t.multi === 'join' && n < 2) label = 'Add at least 2 files to join';
     else if (req) label = `Choose a ${req.label.toLowerCase()} first`;
     else { ok = true; label = t.multi === 'join' ? `Join ${n} files` : `${t.verb} ${n} file${n > 1 ? 's' : ''}`; }
@@ -1097,7 +1097,7 @@
       // First download: install the helpers, then carry straight on.
       updateStart();
       const r = await runInstall(state.engine.ytdlp && state.engine.ytdlp.ok ? 'ffmpeg' : 'ytdlp');
-      if (!r.ok) { toast(r.error || 'Setup didn’t finish', 'alert', 'err'); updateStart(); return; }
+      if (!r.ok) { toast(r.error || "Setup didn't finish", 'alert', 'err'); updateStart(); return; }
     }
     try {
       const ids = await api.start(t.id, inputs, JSON.parse(JSON.stringify(state.opts)));
@@ -1210,7 +1210,7 @@
     else if (job.status === 'running' && job.toolId === 'download') status = [job.stageLabel || 'Connecting…', job.indeterminate ? '' : `${pct}%`, job.rate ? `${fmtBytes(job.rate)}/s` : '', fmtEta(job.eta)].filter(Boolean).join(' · ');
     else if (job.status === 'running') status = [`${pct}%`, fmtEta(job.eta), job.speed ? `${job.speed.toFixed(1)}× speed` : ''].filter(Boolean).join(' · ');
     else if (job.status === 'done') status = `Done · ${fmtBytes(job.outputSize)} · took ${fmtDur((job.finishedAt - job.startedAt) / 1000) || '0:01'}`;
-    else if (job.status === 'error') status = 'Didn’t work';
+    else if (job.status === 'error') status = "Didn't work";
     else status = 'Cancelled';
 
     const icName = job.status === 'done' ? null : job.status === 'error' ? 'alert' : job.icon;
@@ -1292,25 +1292,25 @@
         const r = await runInstall('ytdlp');
         if (!r.ok) toast(r.error, 'alert', 'err');
         topModal().close(); setTimeout(openSettings, 260);
-      } }, y.source === 'downloaded' ? 'Update' : 'Use Morph’s copy');
-      return h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'yt-dlp — ready ✓'),
+      } }, y.source === 'downloaded' ? 'Update' : "Use Morph's copy");
+      return h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'yt-dlp is ready'),
         h('small', {}, `${SRC[y.source] || ''} · version ${y.version}${y.source === 'downloaded' ? ' · updates itself' : ''}`, h('br'), y.path || '')), btn);
     };
     const content = h('div', {},
-      h('div', { class: 'modal-head' }, h('div', {}, h('h2', {}, 'Settings'), h('p', { class: 'lead' }, 'Make Morph feel like yours.')),
+      h('div', { class: 'modal-head' }, h('div', {}, h('h2', {}, 'Settings'), h('p', { class: 'lead' }, 'Change how Morph looks and where it saves files.')),
         h('button', { class: 'icon-btn', onclick: () => topModal().close() }, icon('x'))),
       h('div', { class: 'set-section' }, h('h4', {}, 'Appearance'),
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Theme')), seg('theme', [['system', 'Auto'], ['dark', 'Dark'], ['light', 'Light']])),
-        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Animations'), h('small', {}, 'Turn down if you prefer a calmer screen')), seg('motion', [['full', 'Full'], ['reduced', 'Reduced']]))),
+        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Animations'), h('small', {}, 'Choose Reduced for less movement on the screen')), seg('motion', [['full', 'Full'], ['reduced', 'Reduced']]))),
       h('div', { class: 'set-section' }, h('h4', {}, 'Saving'),
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Where to save new files'), h('small', { id: 'set-dest' }, state.settings.outputMode === 'custom' && state.settings.outputDir ? state.settings.outputDir : 'Next to the original file')),
           h('button', { class: 'btn sm', onclick: async () => { await changeDest(); $('#set-dest').textContent = state.settings.outputMode === 'custom' ? state.settings.outputDir : 'Next to the original file'; } }, 'Change')),
-        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Show the file when it’s done'), h('small', {}, 'Opens the folder automatically')), sw('openWhenDone')),
+        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, "Show the file when it's done"), h('small', {}, 'Opens the folder automatically')), sw('openWhenDone')),
         h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Notify me when done'), h('small', {}, 'A system notification if Morph is in the background')), sw('notify')),
-        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Jobs at the same time'), h('small', {}, 'More is faster on powerful computers')), seg('concurrency', [[1, '1'], [2, '2'], [3, '3']]))),
+        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, 'Jobs at the same time'), h('small', {}, 'Higher is faster on computers with many processor cores')), seg('concurrency', [[1, '1'], [2, '2'], [3, '3']]))),
       h('div', { class: 'set-section' }, h('h4', {}, 'Engines'),
         !eng.ok ? installCard('ffmpeg', () => { topModal().close(); setTimeout(openSettings, 260); }) : null,
-        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, eng.ok ? 'FFmpeg — ready ✓' : 'FFmpeg — not found'), engineInfo),
+        h('div', { class: 'set-row' }, h('div', { class: 't' }, h('b', {}, eng.ok ? 'FFmpeg is ready' : 'FFmpeg was not found'), engineInfo),
           h('div', { style: { display: 'flex', gap: '6px' } },
             h('button', { class: 'btn sm', onclick: async () => { state.engine = await api.chooseFfmpeg(); renderEngine(); topModal().close(); setTimeout(openSettings, 260); } }, 'Choose…'),
             state.settings.ffmpegPath ? h('button', { class: 'btn sm', onclick: async () => { state.engine = await api.resetFfmpeg(); renderEngine(); topModal().close(); setTimeout(openSettings, 260); } }, 'Automatic') : null)),
@@ -1325,7 +1325,7 @@
     const isMac = api.platform === 'darwin';
     const cmd = isMac ? 'brew install ffmpeg' : api.platform === 'win32' ? 'winget install Gyan.FFmpeg' : 'sudo apt install ffmpeg';
     const content = h('div', {},
-      h('div', { class: 'modal-head' }, h('div', {}, h('h2', {}, 'Let’s set up FFmpeg'), h('p', { class: 'lead' }, 'Morph uses FFmpeg — free software that does the actual video work. It isn’t on this computer yet, but one click fixes that.')),
+      h('div', { class: 'modal-head' }, h('div', {}, h('h2', {}, "Let's set up FFmpeg"), h('p', { class: 'lead' }, 'Morph uses FFmpeg, free software that does the video work. FFmpeg is not on this computer yet. Click the button below to install it.')),
         h('button', { class: 'icon-btn', onclick: () => topModal().close() }, icon('x'))),
       installCard('ffmpeg', () => { const m = topModal(); if (m) m.close(); updateStart(); }),
       h('p', { class: 'lead', style: { margin: '18px 0 8px' } }, 'Or install it yourself:'),
@@ -1422,7 +1422,7 @@
       if (!isFiles(e)) return;
       e.preventDefault();
       depth++;
-      $('#drop-hint').textContent = currentView === 'tool' ? `Add to ${state.tool.name}` : 'Videos, audio and images are all welcome';
+      $('#drop-hint').textContent = currentView === 'tool' ? `Add to ${state.tool.name}` : 'You can drop videos, audio and images';
       overlay.classList.add('show');
     });
     window.addEventListener('dragover', (e) => { if (isFiles(e) || (currentView === 'tool' && isUrlTool())) e.preventDefault(); });
@@ -1443,7 +1443,7 @@
       if (!paths.length) return;
       if (currentView === 'tool' && state.tool.multi === 'none') state.files = [];
       addFiles(paths);
-      if (currentView === 'home') toast(`${paths.length} file${paths.length > 1 ? 's' : ''} added — pick a tool`, 'sparkles');
+      if (currentView === 'home') toast(`${paths.length} file${paths.length > 1 ? 's' : ''} added. Pick a tool.`, 'sparkles');
     });
 
     // Paste a link anywhere: on the home screen it opens the Download tool.

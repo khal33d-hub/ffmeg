@@ -119,7 +119,7 @@ function onJobFinished(job) {
   const focused = win && !win.isDestroyed() && win.isFocused();
   if (settings.notify && !focused && Notification.isSupported()) {
     const n = new Notification({
-      title: job.status === 'done' ? 'Done! ✨' : 'That didn’t work',
+      title: job.status === 'done' ? 'Done' : "That didn't work",
       body: job.status === 'done' ? `${path.basename(job.output || '')} is ready.` : `${job.name}: ${job.error}`,
       silent: false,
     });

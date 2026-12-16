@@ -29,7 +29,7 @@ function shortLink(url) {
 /** A download job: yt-dlp reads the link, FFmpeg finishes the file. */
 function buildLinkJob({ tool, inputs, opts, outputDir }) {
   const url = String(inputs[0] || '').trim();
-  if (!/^https?:\/\//i.test(url)) throw new Error('That doesn’t look like a web link. It should start with https://');
+  if (!/^https?:\/\//i.test(url)) throw new Error("That doesn't look like a web link. It should start with https://");
   if (!outputDir) throw new Error('No folder to save downloads in. Choose one in Settings.');
   const o = resolveOpts(tool, opts);
   const args = tool.ytArgs({ url, outDir: outputDir, opts: o, ffmpeg: engine.bins.ffmpeg });

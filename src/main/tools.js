@@ -121,7 +121,7 @@ const CODEC = {
   id: 'codec', type: 'choice', label: 'Video codec', default: 'h264', advanced: true,
   options: [
     { value: 'h264', label: 'H.264', hint: 'Plays everywhere' },
-    { value: 'h265', label: 'H.265 / HEVC', hint: '~40% smaller, newer devices' },
+    { value: 'h265', label: 'H.265 / HEVC', hint: 'About 40% smaller, needs newer devices' },
   ],
 };
 const RANGE = { id: 'range', type: 'range', label: 'Part of the file to use' };
@@ -132,7 +132,7 @@ const TOOLS = [
   {
     id: 'convert', name: 'Convert', category: 'Essentials', icon: 'convert', color: '#7c5cff',
     tagline: 'Change a file into another format',
-    description: 'Turn any video, audio or image into the format you need — MP4, MP3, WAV, GIF and more.',
+    description: 'Turn any video, audio or image into the format you need, for example MP4, MP3, WAV or GIF.',
     keywords: ['format', 'mp4', 'mp3', 'mov', 'mkv', 'webm', 'wav', 'flac', 'jpg', 'png', 'change', 'transcode'],
     accepts: ['video', 'audio', 'image'], multi: 'batch', verb: 'Convert',
     fields: [
@@ -174,7 +174,7 @@ const TOOLS = [
   {
     id: 'compress', name: 'Compress', category: 'Essentials', icon: 'compress', color: '#22c3a6',
     tagline: 'Make files smaller to share or send',
-    description: 'Shrink big videos so they fit in emails, chats and uploads — while keeping them looking good.',
+    description: 'Make big videos smaller so they fit in emails, chats and uploads.',
     keywords: ['shrink', 'smaller', 'size', 'reduce', 'email', 'whatsapp', 'discord', 'optimize'],
     accepts: ['video', 'audio'], multi: 'batch', verb: 'Compress',
     fields: [
@@ -192,7 +192,7 @@ const TOOLS = [
       },
       {
         id: 'targetMB', type: 'number', label: 'Target size', unit: 'MB', min: 1, max: 100000, default: 25,
-        hint: 'Discord: 10 MB · WhatsApp: 16 MB · Email: 20–25 MB', presets: [8, 10, 16, 25, 50, 100],
+        hint: 'Discord: 10 MB · WhatsApp: 16 MB · Email: 20 to 25 MB', presets: [8, 10, 16, 25, 50, 100],
         showIf: { mode: ['size'] },
       },
       {
@@ -260,7 +260,7 @@ const TOOLS = [
   {
     id: 'extract-audio', name: 'Extract Audio', category: 'Essentials', icon: 'music', color: '#ff5ca8',
     tagline: 'Pull the sound out of a video',
-    description: 'Save the soundtrack of any video as an audio file — perfect for music, podcasts and voice notes.',
+    description: 'Save the sound of a video as an audio file, for example music, a podcast or a voice note.',
     keywords: ['mp3', 'sound', 'music', 'rip', 'audio only', 'podcast', 'song'],
     accepts: ['video', 'audio'], multi: 'batch', verb: 'Extract audio from',
     fields: [
@@ -290,7 +290,7 @@ const TOOLS = [
   {
     id: 'download', name: 'Download from Link', category: 'Essentials', icon: 'download', color: '#06b6d4',
     tagline: 'Save videos from TikTok, X & more',
-    description: 'Paste a link from TikTok, X (Twitter), Instagram, Facebook, Reddit, YouTube and 1,000+ other sites — or a direct video link.',
+    description: 'Paste a link from TikTok, X (Twitter), Instagram, Facebook, Reddit, YouTube or 1,000+ other sites. A direct link to a video file also works.',
     keywords: ['download', 'link', 'url', 'tiktok', 'twitter', 'x', 'instagram', 'youtube', 'facebook', 'reddit', 'save', 'grab', 'stream', 'm3u8'],
     input: 'url', engine: 'ytdlp', accepts: ['link'], multi: 'batch', verb: 'Download',
     fields: [
@@ -413,8 +413,8 @@ const TOOLS = [
           { value: 'cw', label: 'Rotate right', hint: '90° clockwise', icon: 'rotate-cw' },
           { value: 'ccw', label: 'Rotate left', hint: '90° counter-clockwise', icon: 'rotate-ccw' },
           { value: '180', label: 'Upside down', hint: 'Turn 180°', icon: 'rotate-180' },
-          { value: 'hflip', label: 'Mirror', hint: 'Flip left ↔ right', icon: 'flip-h' },
-          { value: 'vflip', label: 'Flip vertical', hint: 'Flip top ↕ bottom', icon: 'flip-v' },
+          { value: 'hflip', label: 'Mirror', hint: 'Flip left and right', icon: 'flip-h' },
+          { value: 'vflip', label: 'Flip vertical', hint: 'Flip top and bottom', icon: 'flip-v' },
         ],
       },
     ],
@@ -481,7 +481,7 @@ const TOOLS = [
     args({ inputs, infos, output, opts }) {
       if (inputs.length < 2) throw new Error('Add at least two files to join.');
       const allAudio = infos.every((i) => !i.hasVideo);
-      if (!allAudio && infos.some((i) => !i.hasVideo)) throw new Error("You can't mix audio-only files with videos here. Use “Add Music” instead.");
+      if (!allAudio && infos.some((i) => !i.hasVideo)) throw new Error('You can\'t mix audio-only files with videos here. Use "Add Music" instead.');
       const args = [];
       inputs.forEach((p) => args.push('-i', p));
       const parts = [];
@@ -590,7 +590,7 @@ const TOOLS = [
     args({ input, output, info, opts }) {
       const ext = extOf(output);
       if (opts.mute) {
-        if (!info.hasVideo) throw new Error("Muting an audio file would leave nothing! Turn off “Remove all sound”.");
+        if (!info.hasVideo) throw new Error('Muting an audio file leaves an empty file. Turn off "Remove all sound".');
         return ['-i', input, '-map', '0:v', '-c:v', 'copy', '-an', output];
       }
       const af = [];
@@ -621,7 +621,7 @@ const TOOLS = [
       },
       { id: 'musicVol', type: 'slider', label: 'Music volume', min: 0, max: 150, step: 5, default: 60, unit: '%' },
       { id: 'origVol', type: 'slider', label: 'Original volume', min: 0, max: 150, step: 5, default: 100, unit: '%', showIf: { mode: ['mix'] } },
-      { id: 'loop', type: 'toggle', label: 'Repeat music if it’s shorter than the video', default: true },
+      { id: 'loop', type: 'toggle', label: "Repeat music if it's shorter than the video", default: true },
       { id: 'fadeOut', type: 'toggle', label: 'Fade the music out at the end', default: true },
     ],
     plan: ({ input }) => ({ ext: keepVideoExt(input), suffix: 'with-music' }),
@@ -651,7 +651,7 @@ const TOOLS = [
     keywords: ['gif', 'animated', 'meme', 'loop', 'reaction'],
     accepts: ['video'], multi: 'batch', verb: 'Make GIF from', needsPreview: true, rangeDefault: 5,
     fields: [
-      { ...RANGE, label: 'Which part?', hint: 'Shorter GIFs are smaller — 2 to 6 seconds works great.' },
+      { ...RANGE, label: 'Which part?', hint: 'Shorter GIFs are smaller. 2 to 6 seconds is a good length.' },
       {
         id: 'width', type: 'choice', label: 'Size', default: '480',
         options: [
@@ -701,7 +701,7 @@ const TOOLS = [
         id: 'format', type: 'choice', label: 'Picture format', default: 'jpg',
         options: [
           { value: 'jpg', label: 'JPG', hint: 'Small files' },
-          { value: 'png', label: 'PNG', hint: 'Perfect quality' },
+          { value: 'png', label: 'PNG', hint: 'No quality loss' },
         ],
       },
     ],
@@ -720,7 +720,7 @@ const TOOLS = [
   {
     id: 'subtitles', name: 'Subtitles', category: 'Create', icon: 'captions', color: '#c084fc',
     tagline: 'Add captions to a video',
-    description: 'Add an .srt or .ass subtitle file to your video — burned in permanently, or as a track viewers can switch on.',
+    description: 'Add an .srt or .ass subtitle file to your video. Burn it into the picture, or add it as a track that viewers can turn on.',
     keywords: ['captions', 'srt', 'ass', 'vtt', 'burn', 'hardsub', 'softsub', 'cc', 'translate'],
     accepts: ['video'], multi: 'batch', verb: 'Add subtitles to',
     fields: [
@@ -800,15 +800,15 @@ const TOOLS = [
   /* ===== Pro ===== */
   {
     id: 'info', name: 'Media Info', category: 'Pro', icon: 'info', color: '#94a3b8',
-    tagline: 'See what’s inside any file',
-    description: 'Resolution, length, codecs, bitrate and every track — explained.',
+    tagline: "See what's inside any file",
+    description: 'Resolution, length, codecs, bitrate and every track, in plain words.',
     keywords: ['details', 'metadata', 'codec', 'probe', 'properties', 'resolution', 'bitrate'],
     accepts: ['video', 'audio', 'image'], multi: 'none', verb: 'Inspect', fields: [], infoOnly: true,
   },
   {
     id: 'custom', name: 'Custom Command', category: 'Pro', icon: 'terminal', color: '#a1a1aa',
-    tagline: 'Full FFmpeg power, your way',
-    description: 'Write any FFmpeg options yourself. Use {input} and {output} as placeholders — or start from a recipe.',
+    tagline: 'Write your own FFmpeg options',
+    description: 'Write your own FFmpeg options. Use {input} and {output} as placeholders, or start from a recipe.',
     keywords: ['advanced', 'command', 'cli', 'arguments', 'expert', 'filter', 'terminal'],
     accepts: ['video', 'audio', 'image'], multi: 'batch', verb: 'Run on',
     fields: [
@@ -819,12 +819,12 @@ const TOOLS = [
           { label: 'Grayscale', args: '-i {input} -vf hue=s=0 -c:a copy {output}', ext: 'mp4' },
           { label: '60 fps', args: '-i {input} -vf fps=60 -c:a copy {output}', ext: 'mp4' },
           { label: 'Cut first 10s', args: '-ss 10 -i {input} -c copy {output}', ext: 'mp4' },
-          { label: 'Audio → video w/ waveform', args: '-i {input} -filter_complex "[0:a]showwaves=s=1280x720:mode=cline:colors=0xB69CFF[v]" -map [v] -map 0:a -c:v libx264 -pix_fmt yuv420p -c:a aac {output}', ext: 'mp4' },
+          { label: 'Audio to video with waveform', args: '-i {input} -filter_complex "[0:a]showwaves=s=1280x720:mode=cline:colors=0xB69CFF[v]" -map [v] -map 0:a -c:v libx264 -pix_fmt yuv420p -c:a aac {output}', ext: 'mp4' },
           { label: 'Picture-in-picture test', args: '-i {input} -vf "split[a][b];[b]scale=iw/3:-2[s];[a][s]overlay=W-w-20:20" -c:a copy {output}', ext: 'mp4' },
           { label: 'Lossless copy to MKV', args: '-i {input} -map 0 -c copy {output}', ext: 'mkv' },
         ],
       },
-      { id: 'args', type: 'text', label: 'FFmpeg options', multiline: true, default: '-i {input} -c:v libx264 -crf 23 -c:a aac {output}', mono: true, hint: 'Don’t include the word “ffmpeg”. Quotes work like in a terminal.' },
+      { id: 'args', type: 'text', label: 'FFmpeg options', multiline: true, default: '-i {input} -c:v libx264 -crf 23 -c:a aac {output}', mono: true, hint: 'Don\'t include the word "ffmpeg". Quotes work like in a terminal.' },
       { id: 'ext', type: 'text', label: 'Output extension', default: 'mp4', placeholder: 'mp4', short: true },
     ],
     plan: ({ opts }) => ({ ext: String(opts.ext || 'mp4').replace(/^\./, '').replace(/[^a-z0-9]/gi, '') || 'mp4', suffix: 'custom' }),
