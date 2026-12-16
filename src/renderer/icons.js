@@ -1,6 +1,5 @@
 /* Hand-drawn line icons (24×24, stroke = currentColor). */
 window.ICONS = {
-  logo: '<defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b6cff"/><stop offset=".55" stop-color="#d35cff"/><stop offset="1" stop-color="#ff6a9a"/></linearGradient></defs><rect x="1" y="1" width="22" height="22" rx="7" fill="url(#lg)" stroke="none"/><path d="M7 16V8.5l5 4.5 5-4.5V16" stroke="#fff" stroke-width="2.2"/>',
   convert: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
   compress: '<path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/>',
   trim: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.12 15.88"/><path d="M14.47 14.48L20 20"/><path d="M8.12 8.12L12 12"/>',
