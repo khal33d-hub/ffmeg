@@ -102,12 +102,12 @@ You don't need to know anything about code to use Morph.
 
 | Your computer | Download this file |
 |---|---|
-| Windows 10 or 11 (most people) | `Morph-Setup-1.1.0.exe` |
-| Windows, without installing anything | `Morph-Portable-1.1.0.exe` |
-| Mac with an Apple chip (M1, M2, M3, M4) | `Morph-1.1.0-arm64.dmg` |
-| Mac with an Intel chip | `Morph-1.1.0-x64.dmg` |
+| Windows 10 or 11 (most people) | `Morph-Setup-1.2.0.exe` |
+| Windows, without installing anything | `Morph-Portable-1.2.0.exe` |
+| Mac with an Apple chip (M1, M2, M3, M4) | `Morph-1.2.0-arm64.dmg` |
+| Mac with an Intel chip | `Morph-1.2.0-x64.dmg` |
 
-The number `1.1.0` is the version. It changes with each release.
+The number `1.2.0` is the version. It changes with each release.
 
 To find which Mac you have, open the Apple menu and click **About This Mac**. It shows *Chip: Apple M…* or *Processor: Intel…*. Morph needs macOS 12 (Monterey) or newer.
 
@@ -239,10 +239,10 @@ Builds go into the `dist/` folder. Git ignores this folder, so builds never go i
 
 ```
 dist/
-├── Morph-Setup-1.1.0.exe       Windows installer, to share
-├── Morph-Portable-1.1.0.exe    Windows portable app, to share
-├── Morph-1.1.0-arm64.dmg       Mac with Apple chip, built on a Mac
-├── Morph-1.1.0-x64.dmg         Mac with Intel chip, built on a Mac
+├── Morph-Setup-1.2.0.exe       Windows installer, to share
+├── Morph-Portable-1.2.0.exe    Windows portable app, to share
+├── Morph-1.2.0-arm64.dmg       Mac with Apple chip, built on a Mac
+├── Morph-1.2.0-x64.dmg         Mac with Intel chip, built on a Mac
 └── win-unpacked/Morph.exe      the unpacked app, for quick tests only
 ```
 
@@ -256,15 +256,15 @@ Users download Morph from the **Releases** page, so the `.exe` and `.dmg` files 
 
 ```bash
 # change "version" in package.json first, then:
-git tag v1.1.0
-git push origin v1.1.0
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
 GitHub runs the tests, then builds Windows, Mac (Apple chip) and Mac (Intel) at the same time. It checks that each Mac app has a valid ad-hoc signature. Then it puts all the files on one draft release. This takes about 15 to 20 minutes, or longer if GitHub's Macs are busy. You can watch it on the **Actions** tab.
 
 Nothing is public until you open the draft on the Releases page, write a few lines under *What's new* and click **Publish release**. If a build fails, GitHub makes no release. The failed run on the **Actions** tab shows the cause.
 
-**By hand (Windows only).** Run `npm run dist:win`. On GitHub, open **Releases** and click **Draft a new release**. Create a tag such as `v1.1.0`. Drag `Morph-Setup-1.1.0.exe` and `Morph-Portable-1.1.0.exe` from `dist/` into the box, and click **Publish release**.
+**By hand (Windows only).** Run `npm run dist:win`. On GitHub, open **Releases** and click **Draft a new release**. Create a tag such as `v1.2.0`. Drag `Morph-Setup-1.2.0.exe` and `Morph-Portable-1.2.0.exe` from `dist/` into the box, and click **Publish release**.
 
 ---
 
