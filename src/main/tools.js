@@ -806,7 +806,7 @@ const TOOLS = [
     accepts: ['video', 'audio', 'image'], multi: 'none', verb: 'Inspect', fields: [], infoOnly: true,
   },
   {
-    id: 'custom', name: 'Custom Command', category: 'Pro', icon: 'terminal', color: '#e2e8f0',
+    id: 'custom', name: 'Custom Command', category: 'Pro', icon: 'terminal', color: '#a1a1aa',
     tagline: 'Full FFmpeg power, your way',
     description: 'Write any FFmpeg options yourself. Use {input} and {output} as placeholders — or start from a recipe.',
     keywords: ['advanced', 'command', 'cli', 'arguments', 'expert', 'filter', 'terminal'],

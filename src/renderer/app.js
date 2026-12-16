@@ -206,6 +206,13 @@
     }, c)));
   }
 
+  /** The few tools most people want for each kind of file. Only these get "Suggested". */
+  const TOP_TOOLS = {
+    video: ['compress', 'trim', 'convert', 'extract-audio'],
+    audio: ['convert', 'trim', 'audio-fix'],
+    image: ['convert', 'resize', 'watermark'],
+  };
+
   function readyKinds() {
     return new Set(state.files.filter((f) => f.info).map((f) => f.info.kind));
   }
@@ -228,9 +235,10 @@
       return;
     }
     grid.replaceChildren(...list.map((t, i) => {
-      const suggested = kinds.size && t.accepts.some((k) => kinds.has(k));
+      const fits = t.accepts.some((k) => kinds.has(k));
+      const suggested = fits && [...kinds].some((k) => (TOP_TOOLS[k] || []).includes(t.id));
       const card = h('button', {
-        class: 'tool-card' + (suggested ? ' suggested' : '') + (kinds.size && !suggested ? ' dim' : ''),
+        class: 'tool-card' + (suggested ? ' suggested' : '') + (kinds.size && !fits ? ' dim' : ''),
         style: { '--c': t.color, '--i': i },
         onclick: () => openTool(t.id),
         onmousemove: (e) => {
@@ -280,6 +288,8 @@
     // restart the icon pop animation
     const ic = $('#tool-icon'); ic.style.animation = 'none'; void ic.offsetWidth; ic.style.animation = '';
     $('#options-footer').hidden = !!tool.infoOnly;
+    // Start each tool with the command hidden: it is for curious users, not the default view.
+    $('#cmd-box').open = false;
     if (tool.multi !== 'join' && tool.multi !== 'batch' && state.files.length > 1) state.selected = 0;
     renderFiles();
     renderOptions();
@@ -554,7 +564,12 @@
       const t = both ? { ...INSTALL_TEXT.ytdlp, title: 'One-time setup: get yt-dlp and FFmpeg', body: 'Morph uses two free, open-source helpers: yt-dlp reads links from TikTok, X, Instagram and more, and FFmpeg builds the final file. About 90 MB in total from their official GitHub pages, checked for safety before use.', btn: 'Install both' } : { ...INSTALL_TEXT[what] };
       const s = installState[what] || {};
       const pct = s.total ? Math.round((s.received / s.total) * 100) : null;
-      if (compact) t.body = `${both ? 'Free helpers yt-dlp and FFmpeg (about 90 MB)' : 'The free helper yt-dlp (about 18 MB)'} will be installed when you click Download. Or do it now.`;
+      // On the Download screen, keep it simple: no program names, same words as the button.
+      if (compact) {
+        t.title = 'One-time setup: download helper';
+        t.body = `${both ? 'Two free helpers (about 90 MB) are' : 'A free helper (about 18 MB) is'} needed to save videos from websites. Morph sets ${both ? 'them' : 'it'} up when you click “Set up & download”, or you can do it now.`;
+        t.btn = 'Set up now';
+      }
       const msg = s.error ? s.error : s.busy ? `${s.stage || 'Starting…'}${pct != null && s.total ? ` ${pct}%` : ''}` : t.body;
       card.classList.toggle('err', !!s.error);
       card.replaceChildren(
